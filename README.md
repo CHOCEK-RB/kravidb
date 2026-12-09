@@ -35,7 +35,8 @@ archivos de páginas de 8 KiB.
 - **SQL**: lexer del subconjunto `SELECT`, parser predictivo LL(1) con traza, AST tipado,
   analizador semántico contra el catálogo y ejecutor de proyección/filtro.
 - **Red**: protocolo de texto por líneas, servidor concurrente con un hilo por cliente y cliente
-  interactivo.
+  TUI con colores, tabla alineada y errores etiquetados por módulo (`sql.lexer`,
+  `sql.select_ll1`, `sql.select_analyzer`, `execution.executor`, `network.protocol`).
 - **Catálogo**: `catalog.tsv`, sin catálogo de sistema ni transacciones.
 
 ## Requisitos
@@ -102,6 +103,17 @@ Tipos: `INT`, `FLOAT`, `VARCHAR`, `BOOLEAN`. El archivo de cada tabla es `data/<
 - SQL -> `OK|rows=N|ms=X.XXX`, cabecera de columnas, filas y `<EOF>`.
 - Errores -> `ERROR|fase|linea:columna|mensaje` con fase `lexical`, `syntax`, `semantic`,
   `execution` o `protocol`.
+
+## Cliente TUI
+
+`db_client` usa colores ANSI si la salida es una terminal y no existe `NO_COLOR`. El prompt es
+magenta, las tablas tienen cabecera cian, los resultados verdes y los errores rojos. Cada error
+muestra su fase y el módulo que lo produjo:
+
+```text
+✖ [ANALIZADOR · sql.select_analyzer]  línea 1:8
+  column 'nope' does not exist in table 'estudiantes'
+```
 
 ## Verificación
 
