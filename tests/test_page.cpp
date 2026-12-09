@@ -194,4 +194,39 @@ TEST(Page, FreeLinesFlagRoundTrips) {
   EXPECT_TRUE(restored.validate());
 }
 
+TEST(Page, InsertsAndReadsTuples) {
+  Page page;
+  const std::array<std::byte, 4> first{std::byte{1}, std::byte{2}, std::byte{3}, std::byte{4}};
+  const std::array<std::byte, 3> second{std::byte{5}, std::byte{6}, std::byte{7}};
+
+  const auto first_slot = page.insert_tuple(first);
+  const auto second_slot = page.insert_tuple(second);
+
+  EXPECT_EQ(first_slot, 0U);
+  EXPECT_EQ(second_slot, 1U);
+  EXPECT_EQ(page.item_count(), 2U);
+  EXPECT_TRUE(std::ranges::equal(page.tuple_at(first_slot), first));
+  EXPECT_TRUE(std::ranges::equal(page.tuple_at(second_slot), second));
+  EXPECT_LT(page.item(second_slot).offset(), page.item(first_slot).offset());
+  EXPECT_TRUE(page.validate());
+}
+
+TEST(Page, RejectsTupleThatDoesNotFit) {
+  Page page;
+
+  EXPECT_FALSE(page.has_space(Page::size));
+  EXPECT_THROW(static_cast<void>(page.insert_tuple(std::array<std::byte, Page::size>{})),
+               std::length_error);
+  EXPECT_EQ(page.item_count(), 0U);
+}
+
+TEST(Page, TupleAtRejectsNonNormalSlot) {
+  Page page;
+  ItemId unused;
+  unused.set_flags(ItemIdFlag::unused);
+  const auto slot = page.add_item(unused);
+
+  EXPECT_THROW(static_cast<void>(page.tuple_at(slot)), std::invalid_argument);
+}
+
 }  // namespace
