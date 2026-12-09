@@ -49,10 +49,10 @@ enum class FieldType : std::uint8_t {
   /// \brief Fixed-point decimal (`u8` scale plus `i64` unscaled value).
   Decimal = 2,
 
-  /// \brief FLOAT metadata only; row encoding is not implemented.
+  /// \brief 64-bit IEEE-754 floating point.
   Float = 3,
 
-  /// \brief BOOLEAN metadata only; row encoding is not implemented.
+  /// \brief Boolean stored as one byte (`0` or `1`).
   Boolean = 4,
 };
 
@@ -71,14 +71,15 @@ struct Decimal {
 /// \brief Largest supported decimal scale (`DECIMAL(p,s)` with `p <= 18`).
 inline constexpr std::uint8_t decimal_max_scale{18};
 
-/// \brief Value of a field: 64-bit integer, string, or decimal.
-using Field = std::variant<std::int64_t, std::string, Decimal>;
+/// \brief Value of a field: integer, string, decimal, float, or boolean.
+using Field = std::variant<std::int64_t, std::string, Decimal, double, bool>;
 
 /// \brief Ordered collection of fields with its own binary serialization.
 ///
 /// The serialized format is a `u32` with the field count, followed by each
-/// field as a `u8` type plus its payload: `Int` occupies 8 bytes and `Varchar`
-/// a `u32` length followed by the string bytes.
+/// field as a `u8` type plus its payload: `Int` and `Float` occupy 8 bytes,
+/// `Boolean` one byte, and `Varchar` a `u32` length followed by the string
+/// bytes.
 class Tuple {
   public:
   /// \brief Builds an empty tuple.
@@ -103,6 +104,10 @@ class Tuple {
         total += sizeof(std::uint32_t) + text->size();
       } else if (std::holds_alternative<Decimal>(field)) {
         total += sizeof(std::uint8_t) + sizeof(std::int64_t);
+      } else if (std::holds_alternative<double>(field)) {
+        total += sizeof(double);
+      } else if (std::holds_alternative<bool>(field)) {
+        total += sizeof(std::uint8_t);
       } else {
         total += sizeof(std::int64_t);
       }
@@ -127,6 +132,12 @@ class Tuple {
         detail::write_raw(out, static_cast<std::uint8_t>(FieldType::Decimal));
         detail::write_raw(out, decimal->scale);
         detail::write_raw(out, decimal->unscaled);
+      } else if (const auto* real = std::get_if<double>(&field)) {
+        detail::write_raw(out, static_cast<std::uint8_t>(FieldType::Float));
+        detail::write_raw(out, *real);
+      } else if (const auto* boolean = std::get_if<bool>(&field)) {
+        detail::write_raw(out, static_cast<std::uint8_t>(FieldType::Boolean));
+        detail::write_raw(out, static_cast<std::uint8_t>(*boolean ? 1 : 0));
       } else {
         detail::write_raw(out, static_cast<std::uint8_t>(FieldType::Int));
         detail::write_raw(out, std::get<std::int64_t>(field));
@@ -176,6 +187,18 @@ class Tuple {
           return std::nullopt;
         }
         fields.emplace_back(Decimal{.scale = *scale, .unscaled = *unscaled});
+      } else if (*type == static_cast<std::uint8_t>(FieldType::Float)) {
+        const auto value = detail::read_raw<double>(buffer, offset);
+        if (!value) {
+          return std::nullopt;
+        }
+        fields.emplace_back(*value);
+      } else if (*type == static_cast<std::uint8_t>(FieldType::Boolean)) {
+        const auto value = detail::read_raw<std::uint8_t>(buffer, offset);
+        if (!value || *value > 1) {
+          return std::nullopt;
+        }
+        fields.emplace_back(*value != 0);
       } else {
         return std::nullopt;
       }

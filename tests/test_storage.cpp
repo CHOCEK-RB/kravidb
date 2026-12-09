@@ -104,6 +104,31 @@ TEST(Tuple, RoundTripsExtremeIntegers) {
   EXPECT_EQ(*restored, tuple);
 }
 
+TEST(Tuple, RoundTripsFloatAndBoolean) {
+  const Tuple tuple{std::vector<Field>{1.5, true, -0.25, false}};
+  const auto restored = Tuple::deserialize(tuple.serialize());
+  ASSERT_TRUE(restored.has_value());
+  EXPECT_EQ(*restored, tuple);
+}
+
+TEST(Tuple, SerializedSizeMatchesFloatAndBooleanLayout) {
+  const Tuple tuple{std::vector<Field>{1.5, true}};
+  const std::size_t count_prefix = sizeof(std::uint32_t);
+  const std::size_t float_field = sizeof(std::uint8_t) + sizeof(double);
+  const std::size_t boolean_field = sizeof(std::uint8_t) + sizeof(std::uint8_t);
+
+  EXPECT_EQ(tuple.serialized_size(), count_prefix + float_field + boolean_field);
+  EXPECT_EQ(tuple.serialize().size(), tuple.serialized_size());
+}
+
+TEST(Tuple, DeserializeRejectsInvalidBoolean) {
+  const Tuple tuple{std::vector<Field>{true}};
+  auto buffer = tuple.serialize();
+  buffer.back() = std::byte{2};
+
+  EXPECT_FALSE(Tuple::deserialize(buffer).has_value());
+}
+
 TEST(Tuple, SerializedSizeMatchesLayout) {
   const auto text = std::string{"abc"};
   const Tuple tuple{std::vector<Field>{std::int64_t{-1}, text}};
