@@ -57,9 +57,6 @@ export import sql.lexer;
 /// \brief SELECT LL(1) parser with SDT (`parse_select_ll1`, `validate_select`).
 export import sql.select_ll1;
 
-/// \brief SELECT parser entry point (`parse`, `parse_tokens`).
-export import sql.parser;
-
 /// \brief Typed SELECT plan for the minimal catalog (`SelectPlan`, `SelectExpr`).
 export import sql.select_query;
 
