@@ -76,6 +76,15 @@ add_files("benchmarks/**.cpp")
 add_packages("benchmark")
 add_deps("kravidb_lib")
 
+target("seed")
+set_kind("binary")
+kravidb_common()
+kravidb_mode(true)
+set_rundir("$(projectdir)")
+
+add_files("apps/seed/main.cpp")
+add_deps("kravidb_lib")
+
 target("kravidb_api")
 set_kind("binary")
 kravidb_common()

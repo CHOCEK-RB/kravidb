@@ -45,6 +45,9 @@ export import storage.page_source;
 /// \brief Append-only heap of tuples over a buffer pool (`HeapFile`).
 export import storage.heap_file;
 
+/// \brief Minimal table catalog loaded from TSV (`TableCatalog`, `TableMeta`).
+export import storage.table_catalog;
+
 /// \brief Buffer pool contract (`BufferPool`, `PageGuard`, `BufferTag`).
 export import storage.buffer_pool;
 
