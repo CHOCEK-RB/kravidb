@@ -93,6 +93,15 @@ export import sql.select_analyzer;
 /// \brief Disk executor for typed SELECT plans (`Executor`, `ResultSet`).
 export import execution.executor;
 
+/// \brief Text protocol shared by the server and the client (`handle_command`).
+export import network.protocol;
+
+/// \brief Concurrent TCP database server (`Server`, `ServerConfig`).
+export import network.server;
+
+/// \brief Interactive TCP database client (`run_client`).
+export import network.client;
+
 /// \brief SELECT parser (`parse`, `parse_tokens`).
 export import sql.parser;
 

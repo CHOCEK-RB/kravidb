@@ -1,0 +1,79 @@
+#include <gtest/gtest.h>
+
+import std;
+import kravidb;
+
+namespace {
+
+using kravidb::execution::Executor;
+using kravidb::network::handle_command;
+using kravidb::storage::ClockSweepBufferPool;
+using kravidb::storage::Field;
+using kravidb::storage::HeapFile;
+using kravidb::storage::MemoryPageSource;
+using kravidb::storage::NoopWal;
+using kravidb::storage::TableCatalog;
+using kravidb::storage::Tuple;
+
+constexpr std::string_view catalog_text =
+    "estudiantes\t1\tid:INT:pk\tnombre:VARCHAR\tedad:INT\tpromedio:FLOAT\tactivo:BOOLEAN\n";
+constexpr std::size_t cache_frames = 8;
+constexpr std::int64_t ana_age = 25;
+constexpr double ana_average = 90.5;
+constexpr std::int64_t luis_age = 20;
+constexpr double luis_average = 75.0;
+constexpr std::int64_t eva_age = 30;
+constexpr double eva_average = 88.0;
+
+[[nodiscard]] auto make_tuple(std::int64_t identifier, std::string name, std::int64_t age,
+                              double average, bool active) -> Tuple {
+  return Tuple{std::vector<Field>{identifier, std::move(name), age, average, active}};
+}
+
+struct ProtocolFixture {
+  TableCatalog catalog;
+  MemoryPageSource source;
+  NoopWal wal;
+  ClockSweepBufferPool pool{cache_frames, source, wal};
+  Executor executor{pool, source};
+  HeapFile heap{pool, source, TableCatalog::rel_file_node(*catalog.table("estudiantes"))};
+
+  ProtocolFixture() : catalog(*TableCatalog::parse(catalog_text)) {
+    static_cast<void>(heap.append(make_tuple(1, "Ana", ana_age, ana_average, true)));
+    static_cast<void>(heap.append(make_tuple(2, "Luis", luis_age, luis_average, false)));
+    static_cast<void>(heap.append(make_tuple(3, "Eva", eva_age, eva_average, true)));
+  }
+};
+
+}  // namespace
+
+TEST(NetworkProtocol, AnswersPingAndSuma) {
+  ProtocolFixture fixture;
+  EXPECT_EQ(handle_command("PING", fixture.catalog, fixture.executor), "OK|PONG\n<EOF>\n");
+  EXPECT_EQ(handle_command("SUMA|2|3", fixture.catalog, fixture.executor), "OK|5\n<EOF>\n");
+  EXPECT_TRUE(handle_command("SUMA|2|nope", fixture.catalog, fixture.executor)
+                  .starts_with("ERROR|protocol|"));
+}
+
+TEST(NetworkProtocol, RunsSelectAndFormatsRows) {
+  ProtocolFixture fixture;
+  const auto response = handle_command("SELECT nombre, edad FROM estudiantes WHERE edad >= 25;",
+                                       fixture.catalog, fixture.executor);
+  EXPECT_TRUE(response.starts_with("OK|rows=2|ms=")) << response;
+  EXPECT_NE(response.find("nombre|edad\n"), std::string::npos) << response;
+  EXPECT_NE(response.find("Ana|25\n"), std::string::npos) << response;
+  EXPECT_NE(response.find("Eva|30\n"), std::string::npos) << response;
+  EXPECT_TRUE(response.ends_with("<EOF>\n")) << response;
+}
+
+TEST(NetworkProtocol, ReportsEmptyAndInvalidCommands) {
+  ProtocolFixture fixture;
+  EXPECT_TRUE(handle_command("   ", fixture.catalog, fixture.executor)
+                  .starts_with("ERROR|protocol|-|empty command"));
+  EXPECT_TRUE(
+      handle_command("SELECT @", fixture.catalog, fixture.executor).starts_with("ERROR|lexical|"));
+  EXPECT_TRUE(handle_command("SELECT FROM estudiantes;", fixture.catalog, fixture.executor)
+                  .starts_with("ERROR|syntax|"));
+  EXPECT_TRUE(handle_command("SELECT nope FROM estudiantes;", fixture.catalog, fixture.executor)
+                  .starts_with("ERROR|semantic|"));
+}

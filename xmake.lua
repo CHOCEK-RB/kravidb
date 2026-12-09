@@ -85,6 +85,24 @@ set_rundir("$(projectdir)")
 add_files("apps/seed/main.cpp")
 add_deps("kravidb_lib")
 
+target("db_server")
+set_kind("binary")
+kravidb_common()
+kravidb_mode(true)
+set_rundir("$(projectdir)")
+
+add_files("apps/db_server/main.cpp")
+add_deps("kravidb_lib")
+
+target("db_client")
+set_kind("binary")
+kravidb_common()
+kravidb_mode(true)
+set_rundir("$(projectdir)")
+
+add_files("apps/db_client/main.cpp")
+add_deps("kravidb_lib")
+
 target("kravidb_api")
 set_kind("binary")
 kravidb_common()
