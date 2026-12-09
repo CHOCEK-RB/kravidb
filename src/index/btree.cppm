@@ -57,6 +57,18 @@ struct SearchTrace {
   SearchStats stats{};
 };
 
+/// \brief Summary of a bulk insertion.
+struct BulkInsertStats {
+  /// \brief Number of entries processed.
+  std::size_t inserted{0};
+
+  /// \brief Number of insertions that caused at least one split.
+  std::size_t split_events{0};
+
+  /// \brief Tree height after the insertion.
+  std::size_t height{0};
+};
+
 /// \brief Classic B-tree (CLRS) that implements the `Index` contract.
 ///
 /// Each node stores at most `2t - 1` keys and has at most `2t` children,
@@ -138,6 +150,11 @@ class BTree final : public Index {
   /// \param row_id Associated locator.
   /// \return The last promoted key if a split occurred, and whether the height grew.
   auto insert_with_stats(Key key, RowID row_id) -> InsertStats;
+
+  /// \brief Inserts many entries in order, counting structural splits.
+  /// \param entries Key/RowID pairs to insert.
+  /// \return Number of entries, split events and final height.
+  auto bulk_insert(std::span<const std::pair<Key, RowID>> entries) -> BulkInsertStats;
 
   private:
   /// \brief Minimum degree `t` of the tree.
