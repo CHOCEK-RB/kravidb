@@ -89,6 +89,129 @@ constexpr std::string_view end_marker = "<EOF>\n";
   return response;
 }
 
+[[nodiscard]] auto column_type_name(storage::ColumnType type) -> std::string_view {
+  switch (type) {
+    case storage::ColumnType::Int:
+      return "INT";
+    case storage::ColumnType::Float:
+      return "FLOAT";
+    case storage::ColumnType::Varchar:
+      return "VARCHAR";
+    case storage::ColumnType::Boolean:
+      return "BOOLEAN";
+  }
+  return "?";
+}
+
+[[nodiscard]] auto split_words(std::string_view line) -> std::vector<std::string_view> {
+  std::vector<std::string_view> words;
+  std::size_t start = 0;
+  while (start < line.size()) {
+    start = line.find_first_not_of(' ', start);
+    if (start == std::string_view::npos) {
+      return words;
+    }
+    const auto end = line.find(' ', start);
+    if (end == std::string_view::npos) {
+      words.push_back(line.substr(start));
+      return words;
+    }
+    words.push_back(line.substr(start, end - start));
+    start = end + 1;
+  }
+  return words;
+}
+
+[[nodiscard]] auto word_is(std::string_view word, std::string_view expected) -> bool {
+  if (word.size() != expected.size()) {
+    return false;
+  }
+  for (std::size_t index = 0; index < word.size(); ++index) {
+    if (std::tolower(static_cast<unsigned char>(word.at(index))) !=
+        std::tolower(static_cast<unsigned char>(expected.at(index)))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+[[nodiscard]] auto format_rows(std::string_view header, const std::vector<std::string>& rows)
+    -> std::string {
+  std::string response = std::format("OK|rows={}|ms=0.000\n", rows.size());
+  response += header;
+  response += '\n';
+  for (const auto& row : rows) {
+    response += row;
+    response += '\n';
+  }
+  response += end_marker;
+  return response;
+}
+
+[[nodiscard]] auto handle_help() -> std::string {
+  return "OK|Ayuda\n"
+         "HELP                         muestra esta ayuda\n"
+         "PING                         prueba de conexion\n"
+         "TABLES                       lista las tablas del catalogo\n"
+         "DESCRIBE <tabla>             columnas, tipos y PK\n"
+         "DATA <tabla> [n]             primeras n filas (10 por defecto)\n"
+         "SUMA|a|b                     suma dos enteros\n"
+         "SELECT ...;                  consulta SQL\n"
+         "SALIR                        cierra la sesion\n"
+         "<EOF>\n";
+}
+
+[[nodiscard]] auto handle_tables(const storage::TableCatalog& catalog) -> std::string {
+  std::vector<std::string> rows;
+  rows.reserve(catalog.tables().size());
+  for (const auto& table : catalog.tables()) {
+    std::string columns;
+    for (std::size_t index = 0; index < table.columns.size(); ++index) {
+      if (index != 0) {
+        columns += ", ";
+      }
+      columns += table.columns.at(index).name;
+    }
+    rows.push_back(table.name + "|" + std::to_string(table.relation) + "|" + columns);
+  }
+  return format_rows("tabla|relation|columnas", rows);
+}
+
+[[nodiscard]] auto handle_describe(const storage::TableCatalog& catalog, std::string_view name)
+    -> std::string {
+  const auto* table = catalog.table(name);
+  if (table == nullptr) {
+    return error_response("semantic", "table '" + std::string{name} + "' does not exist");
+  }
+  std::vector<std::string> rows;
+  rows.reserve(table->columns.size());
+  for (const auto& column : table->columns) {
+    rows.push_back(column.name + "|" + std::string{column_type_name(column.type)} + "|" +
+                   (column.primary_key ? "si" : "no"));
+  }
+  return format_rows("columna|tipo|pk", rows);
+}
+
+[[nodiscard]] auto handle_data(const storage::TableCatalog& catalog, execution::Executor& executor,
+                               std::string_view name, std::size_t limit) -> std::string {
+  const auto* table = catalog.table(name);
+  if (table == nullptr) {
+    return error_response("semantic", "table '" + std::string{name} + "' does not exist");
+  }
+  sql::SelectPlan plan;
+  plan.table = table;
+  for (const auto& column : table->columns) {
+    plan.targets.push_back({.name = column.name, .ordinal = column.ordinal, .type = column.type});
+  }
+  const auto result = executor.execute(plan);
+  if (!result) {
+    return error_response("execution", result.error().message);
+  }
+  execution::ResultSet limited = *result;
+  limited.rows.resize(std::min(limit, limited.rows.size()));
+  return format_result(limited);
+}
+
 [[nodiscard]] auto handle_suma(std::string_view command) -> std::string {
   const auto fields = [&command]() {
     std::vector<std::string_view> parts;
@@ -157,6 +280,40 @@ auto handle_command(std::string_view command, const storage::TableCatalog& catal
   }
   if (starts_with_ignore_case(line, "SUMA")) {
     return handle_suma(line);
+  }
+  const auto words = split_words(line);
+  if (!words.empty() && word_is(words.front(), "HELP")) {
+    if (words.size() != 1) {
+      return error_response("protocol", "HELP does not take arguments");
+    }
+    return handle_help();
+  }
+  if (!words.empty() && word_is(words.front(), "TABLES")) {
+    if (words.size() != 1) {
+      return error_response("protocol", "TABLES does not take arguments");
+    }
+    return handle_tables(catalog);
+  }
+  if (!words.empty() && (word_is(words.front(), "DESCRIBE") || word_is(words.front(), "DESC"))) {
+    if (words.size() != 2) {
+      return error_response("protocol", "DESCRIBE expects one table name");
+    }
+    return handle_describe(catalog, words.at(1));
+  }
+  if (!words.empty() && word_is(words.front(), "DATA")) {
+    constexpr std::size_t default_limit = 10;
+    constexpr std::size_t max_limit = 1000;
+    std::size_t limit = default_limit;
+    if (words.size() == 3) {
+      const auto text = words.at(2);
+      const auto parsed = std::from_chars(text.begin(), text.end(), limit);
+      if (parsed.ec != std::errc{} || parsed.ptr != text.end() || limit == 0) {
+        return error_response("protocol", "DATA limit must be a positive integer");
+      }
+    } else if (words.size() != 2) {
+      return error_response("protocol", "DATA expects a table name and an optional limit");
+    }
+    return handle_data(catalog, executor, words.at(1), std::min(limit, max_limit));
   }
   if (starts_with_ignore_case(line, "SALIR")) {
     constexpr std::string_view salir = "SALIR";

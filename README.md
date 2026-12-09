@@ -99,6 +99,10 @@ Tipos: `INT`, `FLOAT`, `VARCHAR`, `BOOLEAN`. El archivo de cada tabla es `data/<
 - Cada respuesta termina con `<EOF>\n`.
 - `PING` -> `OK|PONG`
 - `SUMA|a|b` -> `OK|suma`
+- `HELP` -> ayuda de comandos
+- `TABLES` -> tablas y columnas del catálogo
+- `DESCRIBE <tabla>` -> columnas, tipos y PK
+- `DATA <tabla> [n]` -> primeras `n` filas, 10 por defecto
 - `SALIR` -> `OK|Sesion finalizada`
 - SQL -> `OK|rows=N|ms=X.XXX`, cabecera de columnas, filas y `<EOF>`.
 - Errores -> `ERROR|fase|linea:columna|mensaje` con fase `lexical`, `syntax`, `semantic`,

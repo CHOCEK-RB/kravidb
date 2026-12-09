@@ -24,6 +24,7 @@ constexpr std::int64_t luis_age = 20;
 constexpr double luis_average = 75.0;
 constexpr std::int64_t eva_age = 30;
 constexpr double eva_average = 88.0;
+constexpr std::size_t data_limit = 2;
 
 [[nodiscard]] auto make_tuple(std::int64_t identifier, std::string name, std::int64_t age,
                               double average, bool active) -> Tuple {
@@ -64,6 +65,43 @@ TEST(NetworkProtocol, RunsSelectAndFormatsRows) {
   EXPECT_NE(response.find("Ana|25\n"), std::string::npos) << response;
   EXPECT_NE(response.find("Eva|30\n"), std::string::npos) << response;
   EXPECT_TRUE(response.ends_with("<EOF>\n")) << response;
+}
+
+TEST(NetworkProtocol, PrintsHelp) {
+  ProtocolFixture fixture;
+  const auto help = handle_command("HELP", fixture.catalog, fixture.executor);
+  EXPECT_TRUE(help.starts_with("OK|Ayuda\n")) << help;
+  EXPECT_NE(help.find("TABLES"), std::string::npos) << help;
+  EXPECT_NE(help.find("DATA <tabla> [n]"), std::string::npos) << help;
+  EXPECT_TRUE(help.ends_with("<EOF>\n")) << help;
+}
+
+TEST(NetworkProtocol, ListsTablesAndDescribesColumns) {
+  ProtocolFixture fixture;
+  const auto tables = handle_command("TABLES", fixture.catalog, fixture.executor);
+  EXPECT_TRUE(tables.starts_with("OK|rows=1|ms=")) << tables;
+  EXPECT_NE(tables.find("tabla|relation|columnas\n"), std::string::npos) << tables;
+  EXPECT_NE(tables.find("estudiantes|1|id, nombre, edad, promedio, activo"), std::string::npos)
+      << tables;
+
+  const auto description =
+      handle_command("DESCRIBE estudiantes", fixture.catalog, fixture.executor);
+  EXPECT_TRUE(description.starts_with("OK|rows=5|ms=")) << description;
+  EXPECT_NE(description.find("id|INT|si\n"), std::string::npos) << description;
+  EXPECT_NE(description.find("nombre|VARCHAR|no\n"), std::string::npos) << description;
+}
+
+TEST(NetworkProtocol, ShowsTableDataWithLimit) {
+  ProtocolFixture fixture;
+  const auto command = std::format("DATA estudiantes {}", data_limit);
+  const auto response = handle_command(command, fixture.catalog, fixture.executor);
+  EXPECT_TRUE(response.starts_with(std::format("OK|rows={}|ms=", data_limit))) << response;
+  EXPECT_NE(response.find("id|nombre|edad|promedio|activo\n"), std::string::npos) << response;
+  EXPECT_NE(response.find("1|Ana|25|90.5|true\n"), std::string::npos) << response;
+  EXPECT_TRUE(handle_command("DATA estudiantes nope", fixture.catalog, fixture.executor)
+                  .starts_with("ERROR|protocol|"));
+  EXPECT_TRUE(handle_command("DESCRIBE faltante", fixture.catalog, fixture.executor)
+                  .starts_with("ERROR|semantic|"));
 }
 
 TEST(NetworkProtocol, ReportsEmptyAndInvalidCommands) {

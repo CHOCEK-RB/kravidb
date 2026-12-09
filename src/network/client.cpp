@@ -110,9 +110,25 @@ constexpr std::size_t banner_width = 46;
   return true;
 }
 
+[[nodiscard]] auto starts_with_ignore_case(std::string_view text, std::string_view prefix) -> bool {
+  if (text.size() < prefix.size()) {
+    return false;
+  }
+  for (std::size_t index = 0; index < prefix.size(); ++index) {
+    if (std::tolower(static_cast<unsigned char>(text.at(index))) !=
+        std::tolower(static_cast<unsigned char>(prefix.at(index)))) {
+      return false;
+    }
+  }
+  return true;
+}
+
 [[nodiscard]] auto is_immediate(std::string_view command) -> bool {
-  return command == "PING" || command == "SUMA" || command == "SALIR" ||
-         command.starts_with("SUMA|");
+  return starts_with_ignore_case(command, "PING") || starts_with_ignore_case(command, "SUMA") ||
+         starts_with_ignore_case(command, "SALIR") || starts_with_ignore_case(command, "HELP") ||
+         starts_with_ignore_case(command, "TABLES") ||
+         starts_with_ignore_case(command, "DESCRIBE ") ||
+         starts_with_ignore_case(command, "DESC ") || starts_with_ignore_case(command, "DATA ");
 }
 
 [[nodiscard]] auto pad(std::string_view text, std::size_t width) -> std::string {
@@ -135,21 +151,26 @@ constexpr std::size_t banner_width = 46;
   }
   for (std::size_t row = 1; row < lines.size(); ++row) {
     const auto fields = split(lines.subspan(row, 1).front(), '|');
-    for (std::size_t column = 0; column < fields.size() && column < widths.size(); ++column) {
+    if (fields.size() > widths.size()) {
+      widths.resize(fields.size(), 0);
+    }
+    for (std::size_t column = 0; column < fields.size(); ++column) {
       widths.at(column) = std::max(widths.at(column), fields.at(column).size());
     }
   }
 
   std::string output;
   output += paint(" ", gray);
-  for (std::size_t column = 0; column < header.size(); ++column) {
+  for (std::size_t column = 0; column < widths.size(); ++column) {
     if (column != 0) {
       output += paint(" │ ", gray);
     }
-    output += paint(pad(header.at(column), widths.at(column)), cyan);
+    output += paint(
+        pad(column < header.size() ? header.at(column) : std::string_view{}, widths.at(column)),
+        cyan);
   }
   output += '\n';
-  for (std::size_t column = 0; column < header.size(); ++column) {
+  for (std::size_t column = 0; column < widths.size(); ++column) {
     if (column != 0) {
       output += paint("─┼─", gray);
     }
@@ -196,7 +217,11 @@ constexpr std::size_t banner_width = 46;
   const auto header = lines.front();
   if (!header.starts_with("OK|rows=")) {
     const auto value = header.substr(3);
-    return paint("✓ OK", green) + "  " + paint(value, green) + "\n";
+    std::string output = paint("✓ OK", green) + "  " + paint(value, green) + "\n";
+    for (const auto& extra : lines.subspan(1)) {
+      output += "  " + std::string{extra} + "\n";
+    }
+    return output;
   }
 
   const auto fields = split(header, '|');
@@ -248,7 +273,7 @@ auto run_client(std::string_view host, std::uint16_t port) -> int {
             << std::string(banner_width - 2 - std::min(banner_width - 2, endpoint.size()), ' ')
             << paint("│", cyan) << '\n';
   std::cout << paint("╰──────────────────────────────────────────────╯", cyan) << '\n';
-  std::cout << paint("PING · SUMA|a|b · SELECT ...; · SALIR", gray) << "\n\n";
+  std::cout << paint("HELP · TABLES · DESCRIBE · DATA · SELECT ...; · SALIR", gray) << "\n\n";
 
   std::string pending;
   std::string line;
