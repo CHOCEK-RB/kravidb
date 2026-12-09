@@ -110,7 +110,12 @@ auto Server::serve(int client_fd) -> void {
     execution::Executor executor{pool_, source_};
     std::string line;
     while (recv_line(client_fd, line)) {
-      const auto response = handle_command(line, catalog_, executor);
+      std::string response;
+      try {
+        response = handle_command(line, catalog_, executor);
+      } catch (const std::exception& error) {
+        response = std::format("ERROR|internal|-|{}\n<EOF>\n", error.what());
+      }
       if (!send_all(client_fd, response)) {
         break;
       }

@@ -302,11 +302,17 @@ auto run_client(std::string_view host, std::uint16_t port) -> int {
 
     std::vector<std::string_view> response;
     std::vector<std::string> storage;
+    bool got_response = false;
     while (recv_line(socket_fd, line)) {
+      got_response = true;
       if (line == end_marker) {
         break;
       }
       storage.push_back(line);
+    }
+    if (!got_response) {
+      std::cerr << paint("connection closed by server", red) << '\n';
+      break;
     }
     response.reserve(storage.size());
     for (const auto& item : storage) {
