@@ -13,9 +13,6 @@ namespace {
 /// \brief Usage count saturates at this value on every pin.
 inline constexpr std::uint32_t max_usage_count = 5;
 
-/// \brief Number of full clock passes before declaring every frame pinned.
-inline constexpr std::size_t victim_scan_factor = 2;
-
 /// \brief Mix constant used by the buffer tag hash.
 inline constexpr std::size_t hash_mix_constant = 0x9E3779B9U;
 inline constexpr std::size_t hash_left_shift = 6U;
@@ -133,7 +130,7 @@ class ClockSweepBufferPool::Impl {
 
   /// Requires `clock_lock_` and `map_lock_` in exclusive mode.
   [[nodiscard]] auto choose_victim_locked() -> std::size_t {
-    const auto attempts = frames_.size() * victim_scan_factor;
+    const auto attempts = frames_.size() * max_usage_count;
     for (std::size_t attempt = 0; attempt < attempts; ++attempt) {
       const auto index = next_victim_;
       next_victim_ = (next_victim_ + 1) % frames_.size();
@@ -147,14 +144,16 @@ class ClockSweepBufferPool::Impl {
       const auto usage = desc.usage_count.load(std::memory_order_relaxed);
       if (usage > 0) {
         desc.usage_count.store(usage - 1, std::memory_order_relaxed);
-        continue;
+        if (usage > 1) {
+          continue;
+        }
       }
       if (desc.dirty.load(std::memory_order_relaxed)) {
         flush_frame(index);
       }
       return index;
     }
-    throw std::runtime_error{"buffer pool: every frame is pinned"};
+    throw std::runtime_error{"buffer pool: no evictable frame"};
   }
 
   std::vector<std::unique_ptr<BufferDesc>> frames_;

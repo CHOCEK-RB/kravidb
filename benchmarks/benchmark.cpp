@@ -1,12 +1,11 @@
 // Benchmark harness (Google Benchmark): compares Index Scan O(log n) against
 // Full Table Scan O(n) over growing volumes of rows.
 //
-// Synthetic dataset: N `(i, payload)` tuples inserted through `Table`, so the
-// real path (RecordStore + BTree) is exercised. It measures per-operation
-// latency and logical Page I/O:
-//   - Index Scan (`Table::find_by_index`): reads one data page per hit and walks
-//     O(log n) index nodes (resident in memory).
-//   - Full Scan (`Table::scan_all`): walks every page in the store.
+// Synthetic dataset: N `(i, payload)` tuples appended through `HeapFile`, then
+// indexed with `BTree::bulk_insert`. It measures per-operation latency and
+// logical Page I/O:
+//   - Index Scan: searches the B-tree and reads one data page per hit.
+//   - Full Scan: walks every heap page.
 
 #include <benchmark/benchmark.h>
 

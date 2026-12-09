@@ -22,6 +22,9 @@ constexpr RelFileNode test_relation{.tablespace = 1, .database = 2, .relation = 
 constexpr std::size_t cache_frames = 8;
 constexpr std::size_t long_text_bytes = 500;
 constexpr std::int64_t persisted_id = 7;
+constexpr std::size_t tiny_cache_frames = 2;
+constexpr std::size_t many_rows = 1000;
+constexpr std::size_t payload_bytes = 200;
 
 [[nodiscard]] auto make_tuple(std::int64_t id, std::string name) -> Tuple {
   return Tuple{std::vector<Field>{id, std::move(name)}};
@@ -105,3 +108,30 @@ TEST(HeapFile, FlushesAndReadsFromANewPool) {
 }
 
 }  // namespace
+
+TEST(HeapFile, LeavesNoPinnedFramesAfterManyAppends) {
+  using kravidb::storage::ClockSweepBufferPool;
+  using kravidb::storage::Field;
+  using kravidb::storage::HeapFile;
+  using kravidb::storage::MemoryPageSource;
+  using kravidb::storage::NoopWal;
+  using kravidb::storage::RelFileNode;
+  using kravidb::storage::Tuple;
+
+  MemoryPageSource source;
+  NoopWal wal;
+  ClockSweepBufferPool pool{tiny_cache_frames, source, wal};
+  HeapFile heap{pool, source, RelFileNode{.tablespace = 1, .database = 1, .relation = 1}};
+  const std::string payload(payload_bytes, 'x');
+  for (std::int64_t row = 0; row < many_rows; ++row) {
+    try {
+      static_cast<void>(heap.append(Tuple{std::vector<Field>{Field{row}, Field{payload}}}));
+    } catch (const std::exception& error) {
+      const auto stats = pool.stats();
+      FAIL() << "row " << row << ": " << error.what() << " pinned=" << stats.pinned_pages
+             << " dirty=" << stats.dirty_pages << " hits=" << stats.hits
+             << " misses=" << stats.misses << " evictions=" << stats.evictions;
+    }
+    ASSERT_EQ(pool.stats().pinned_pages, 0U) << "row " << row;
+  }
+}
