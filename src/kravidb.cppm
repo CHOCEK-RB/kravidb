@@ -84,6 +84,12 @@ export import sql.lexer;
 /// \brief SELECT LL(1) parser with SDT (`parse_select_ll1`, `validate_select`).
 export import sql.select_ll1;
 
+/// \brief Typed SELECT query for the minimal catalog (`SelectQuery`, `TypedExpr`).
+export import sql.select_query;
+
+/// \brief Semantic analysis of SELECT against the minimal catalog (`analyze_select`).
+export import sql.select_analyzer;
+
 /// \brief SELECT parser (`parse`, `parse_tokens`).
 export import sql.parser;
 
