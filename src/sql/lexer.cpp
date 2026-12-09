@@ -8,21 +8,18 @@ namespace {
 
 constexpr std::size_t max_identifier_bytes = 63;
 
-constexpr std::array<std::pair<std::string_view, Keyword>, 38> keyword_table{
+constexpr std::array<std::pair<std::string_view, Keyword>, 10> keyword_table{
     {
-        {"add", Keyword::add},         {"alter", Keyword::alter},     {"and", Keyword::and_},
-        {"bigint", Keyword::bigint},   {"column", Keyword::column},   {"create", Keyword::create},
-        {"decimal", Keyword::decimal}, {"delete", Keyword::delete_},  {"drop", Keyword::drop},
-        {"exists", Keyword::exists},   {"from", Keyword::from},       {"if", Keyword::if_},
-        {"index", Keyword::index},     {"insert", Keyword::insert},   {"int8", Keyword::int8},
-        {"into", Keyword::into},       {"is", Keyword::is},           {"key", Keyword::key},
-        {"not", Keyword::not_},        {"null", Keyword::null},       {"numeric", Keyword::numeric},
-        {"or", Keyword::or_},          {"primary", Keyword::primary}, {"select", Keyword::select},
-        {"set", Keyword::set},         {"table", Keyword::table},     {"text", Keyword::text},
-        {"unique", Keyword::unique},   {"update", Keyword::update},   {"values", Keyword::values},
-        {"varchar", Keyword::varchar}, {"where", Keyword::where},     {"boolean", Keyword::boolean},
-        {"float", Keyword::float_},    {"true", Keyword::true_},      {"false", Keyword::false_},
-        {"int", Keyword::int_},        {"integer", Keyword::integer},
+        {"select", Keyword::select},
+        {"from", Keyword::from},
+        {"where", Keyword::where},
+        {"and", Keyword::and_},
+        {"or", Keyword::or_},
+        {"is", Keyword::is},
+        {"not", Keyword::not_},
+        {"null", Keyword::null},
+        {"true", Keyword::true_},
+        {"false", Keyword::false_},
     },
 };
 
