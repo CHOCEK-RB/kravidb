@@ -53,6 +53,13 @@ xmake run seed /tmp/kravidb-data 1000
 xmake run db_server /tmp/kravidb-data 5432
 ```
 
+Si el puerto 5432 ya está ocupado (por ejemplo por PostgreSQL), usá otro:
+
+```bash
+xmake run db_server /tmp/kravidb-data 5433
+xmake run db_client 127.0.0.1 5433
+```
+
 En otra terminal:
 
 ```bash
