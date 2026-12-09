@@ -67,13 +67,19 @@ auto seed_table(DirectoryPageSource& source, ClockSweepBufferPool& pool, std::ui
   const RelFileNode node{.tablespace = tablespace, .database = database, .relation = relation};
   source.truncate(node, Fork::main, 0);
   HeapFile heap{pool, source, node};
+  std::vector<std::pair<kravidb::index::Key, kravidb::storage::RowID>> entries;
+  entries.reserve(rows);
   for (std::size_t index = 0; index < rows; ++index) {
-    static_cast<void>(heap.append(make(index)));
+    const auto tuple = make(index);
+    const auto row_id = heap.append(tuple);
+    entries.emplace_back(std::get<std::int64_t>(tuple.fields().at(0)), row_id);
   }
   heap.flush();
   source.fsync(node, Fork::main);
+  kravidb::index::BTree index{};
+  const auto bulk = index.bulk_insert(entries);
   std::cout << "relation=" << relation << " rows=" << rows << " pages=" << heap.page_count()
-            << '\n';
+            << " height=" << bulk.height << " splits=" << bulk.split_events << '\n';
 }
 
 }  // namespace
