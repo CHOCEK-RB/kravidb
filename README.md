@@ -4,513 +4,154 @@
   <br><br>
 
   <a href="https://en.cppreference.com/w/cpp/23"><img src="https://img.shields.io/badge/C%2B%2B-23-00599C?style=flat-square&logo=cplusplus&logoColor=white" alt="C++23"></a>
-  <a href="https://xmake.io"><img src="https://img.shields.io/badge/build-xmake-2563EB?style=flat-square" alt="xmake"></a>
+  <a href="https://xmake.io"><img src="https://img.shields.io/badge/build-xmake-2563EB?style=flat-square&logo=xmake&logoColor=white" alt="xmake"></a>
   <a href="https://clang.llvm.org/"><img src="https://img.shields.io/badge/clang-22-38BDF8?style=flat-square&logo=llvm&logoColor=white" alt="Clang 22"></a>
   <a href="https://github.com/CHOCEK-RB/kravidb/actions/workflows/ci.yml"><img src="https://github.com/CHOCEK-RB/kravidb/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/tests-374%20passed-brightgreen?style=flat-square" alt="Tests">
+  <img src="https://img.shields.io/badge/tests-110%20passed-brightgreen?style=flat-square" alt="Tests">
   <img src="https://img.shields.io/badge/version-0.1.0-22D3EE?style=flat-square" alt="Version 0.1.0">
-
-  <br><br>
-
-  <p><i>Un motor de base de datos desarrollado desde cero para el curso de Estructuras de Datos y Algoritmos.</i></p>
-
-  <a href="#-sobre-el-proyecto">Sobre el proyecto</a> &nbsp;•&nbsp;
-  <a href="#-inicio-rápido">Inicio rápido</a> &nbsp;•&nbsp;
-  <a href="#-árbol-b-y-grado-t">Árbol B & Grado t</a> &nbsp;•&nbsp;
-  <a href="#-visualizador-web-y-api">Visualizador & API</a> &nbsp;•&nbsp;
-  <a href="#-analizador-léxico-sql">Lexer SQL</a> &nbsp;•&nbsp;
-  <a href="#-pruebas-y-benchmarks">Pruebas & Benchmarks</a> &nbsp;•&nbsp;
-  <a href="#-estructura">Estructura</a> &nbsp;•&nbsp;
-  <a href="#-calidad-de-código">Calidad de código</a> &nbsp;•&nbsp;
-  <a href="#-flujo-de-trabajo">Flujo de trabajo</a>
 </div>
 
 <br>
 
----
+## Qué es kravidb
 
-## 📖 Sobre el proyecto
-
-**kravidb** es un motor de base de datos que se construye paso a paso, implementando desde adentro los componentes de una base de datos real: el **motor de almacenamiento**, el manejo de **páginas** en disco, la **indexación** y la ejecución de **consultas**.
-
-El proyecto aprovecha lo más moderno de **C++23** —incluyendo **módulos** y la librería estándar importada con `import std;`— para lograr un código limpio, de compilación rápida y fácil de mantener.
-
-<br>
-
-## ✨ Características
-
-<table>
-  <tr>
-    <td width="50%" valign="top">
-
-  🧩 **Arquitectura modular**  
-  Basada en módulos de C++23 (`.cppm`), sin cabeceras heredadas.
-
-  💾 **Motor de almacenamiento**  
-  Páginas ranuradas (*slotted pages*) de 4KB con buffer contiguo en memoria.
-
-  🌳 **Índice Árbol B (CLRS)**  
-  Búsqueda balanceada $O(\log n)$ y división proactiva en inserciones masivas.
-
-  ⚡ **Compilación moderna**  
-  Con [xmake](https://xmake.io): sin `Makefile` ni `CMake`.
-
-   </td>
-    <td width="50%" valign="top">
-
-  🛡️ **Seguridad de memoria**  
-  AddressSanitizer y UBSan activos en modo debug.
-
-  🎯 **Calidad garantizada**  
-  `clang-format`, `clang-tidy` y CI automático en cada commit.
-
-  🔍 **Cero descuidos**  
-  Los *warnings* se tratan como errores (`-Wall -Werror`).
-
-  🖥️ **Visualizador interactivo**  
-  Inspección en vivo del árbol B, métricas y volcado hexadecimal de páginas.
-
-   </td>
-  </tr>
-</table>
-
-<br>
-
-## 🛠️ Stack tecnológico
-
-| Herramienta | Versión | Propósito |
-|:---|:---:|:---|
-| **C++** | `23` | Lenguaje principal — módulos y `std` importado |
-| **Clang** | `17+ / 22` | Compilador de desarrollo y CI |
-| **xmake** | `2.8+` | Sistema de construcción |
-| **clang-format** | `17+` | Formateo automático del código |
-| **clang-tidy** | `17+` | Análisis estático |
-| **GoogleTest** | `1.15+` | Suite de pruebas unitarias automatizadas |
-| **Google Benchmark** | `1.8+` | Micro-benchmarking de operaciones de almacenamiento |
-| **FTXUI** | `7.0.3` | Interfaz de terminal del visor de tokens SQL |
-| **Bun** | `1.0+` | Bundler y entorno para el visualizador web |
-
-<br>
-
-## 🚀 Inicio rápido
-
-> [!NOTE]
-> Necesitas **clang++ 17+**, **xmake 2.8+**, **clang-format 17+** y **clang-tidy 17+** instalados.
-
-```bash
-# Clonar el repositorio
-git clone https://github.com/CHOCEK-RB/kravidb.git
-cd kravidb
-
-# Compilar el proyecto
-xmake
-
-# Ejecutar el binario
-xmake run kravidb
-```
-
-<div align="center">
-
-**Salida esperada**
-
-</div>
-
-```console
-Booting: Starting kravidb storage engine v0.1.0
-StorageEngine initialized with 4096-byte pages and BTree degree 64.
-```
-
-<br>
-
-## 🔤 Analizador léxico SQL
-
-`apps/sql_lexer` es un visor de tokens independiente del motor. Recibe una sentencia SQL,
-la tokeniza con `kravidb::sql::tokenize` y muestra cada token con su categoría, lexema,
-posición y offset. No ejecuta consultas ni valida tablas o columnas.
-
-### Uso
-
-```bash
-# Compilar el visor
-xmake build kravidb_lexer
-
-# TUI interactiva (stdin es una terminal)
-xmake run kravidb_lexer
-
-# Tokenizar un archivo
-xmake run kravidb_lexer --file consulta.sql
-
-# Tokenizar stdin (modo estático, sin TUI)
-printf "SELECT 1;" | xmake run kravidb_lexer
-```
-
-### Reglas léxicas
-
-| Aspecto | Regla |
-|:---|:---|
-| Mayúsculas | Palabras reservadas e identificadores sin comillas son ASCII *case-insensitive*; el lexer normaliza a minúsculas. La columna `LEXEME` muestra el texto original del fuente. |
-| Identificadores | Empiezan con letra ASCII o `_`; continúan con letras, dígitos o `_`. Longitud máxima: 63 bytes. |
-| Espacios | Espacio, tabulador, salto de línea, retorno de carro, form feed y vertical tab se ignoran. |
-| Enteros | Dígitos con signo `-` opcional. |
-| Decimales | Un punto seguido de al menos un dígito. Se conserva el texto exacto. |
-| Cadenas | Comillas simples; `''` representa una comilla. Pueden ocupar varias líneas. NUL no es válido. |
-| Operadores | `=`, `<>`, `!=`, `<`, `<=`, `>`, `>=`. `!` solo no es válido. |
-| Puntuación | `,`, `;`, `(`, `)`, `*`. |
-| Comentarios | No soportados; `--` y `/* ... */` producen un error léxico. |
-| Caracteres inválidos | Cualquier carácter fuera de las reglas anteriores produce `SQLSTATE 42601` con su posición. |
-
-### Tokens
-
-| Categoría | Ejemplos |
-|:---|:---|
-| `KEYWORD` | `SELECT`, `FROM`, `WHERE`, `AND`, `OR` |
-| `IDENTIFIER` | `users`, `id`, `name_2` |
-| `INTEGER` | `42`, `-7` |
-| `DECIMAL` | `3.14`, `-0.5` |
-| `STRING` | `'ada'`, `'it''s'` |
-| `EQUAL`, `NOT_EQUAL`, `LESS`, `LESS_EQUAL`, `GREATER`, `GREATER_EQUAL` | `=`, `<>`/`!=`, `<`, `<=`, `>`, `>=` |
-| `COMMA`, `LPAREN`, `RPAREN`, `STAR`, `SEMICOLON` | `,`, `(`, `)`, `*`, `;` |
-| `EOF` | Final de la entrada |
-
-`EOF` es un token centinela distinto del punto y coma: el `;` se clasifica como
-`SEMICOLON` y `EOF` se agrega después, incluso si la sentencia no termina en `;`. La tabla
-muestra ambas filas y el flujo resumido termina con `<EOF>`.
-
-Palabras reservadas: `add`, `alter`, `and`, `bigint`, `boolean`, `column`, `create`, `decimal`,
-`delete`, `drop`, `exists`, `false`, `float`, `from`, `if`, `index`, `insert`, `int`, `int8`,
-`integer`, `into`, `is`, `key`,
-`not`, `null`, `numeric`, `or`, `primary`, `select`, `set`, `table`, `text`, `unique`,
-`true`, `update`, `values`, `varchar`, `where`.
-
-`INT` e `INTEGER` son alias de `BIGINT`. `FLOAT` y `BOOLEAN` son tipos
-declarables; `TRUE` y `FALSE` son literales booleanos.
-
-### Posiciones y errores
-
-`Token::position` es un offset de byte en base 1. La aplicación lo convierte a
-`línea:columna` para mostrarlo; `EOF` apunta a `tamaño + 1`. El lexer es todo o nada: ante
-un error no devuelve un vector parcial de tokens. La salida muestra `SQLSTATE`, mensaje,
-línea, columna y un `^` bajo el carácter problemático. En modo estático un error léxico
-termina con código `1`; los errores de uso o de archivo terminan con `2`.
-
-Las pruebas del analizador (26 casos de lexer dentro de la suite SQL) se ejecutan con:
-
-```bash
-xmake test
-```
-
-<br>
-
-## Análisis sintáctico de SELECT (LL(1) + SDT)
-
-El recorrido de una consulta es `texto → lexer → tokens → LL(1)+SDT → AST →
-analyzer`. Solo las sentencias que empiezan con `SELECT` pasan por el motor
-LL(1); `INSERT`, `UPDATE`, `DELETE`, `CREATE`, `DROP` y `ALTER` conservan el
-parser recursivo.
-
-`kravidb::sql::parse_select_ll1(tokens)` analiza exactamente un `SELECT`, con `;`
-opcional y un token final `end_of_input`, y construye su `SelectStmt` en la misma
-pasada mediante una traducción dirigida por la sintaxis (SDT) S-atribuida: al
-expandir una producción se apila un marcador de reducción debajo de su lado
-derecho, los terminales reconocidos empujan su token a una pila de valores y, al
-desapilar el marcador, se ejecuta la acción semántica de la producción. No hay
-una segunda pasada: el AST sale directamente del LL(1). `validate_select(tokens)`
-sigue disponible como envoltorio que solo acepta o rechaza.
-
-La gramática está representada como datos en `src/sql/select_ll1.cpp`:
+kravidb es un motor de consultas SQL de solo lectura construido desde cero para el curso de
+Estructuras de Datos y Algoritmos. Implementa el camino completo de un `SELECT`:
 
 ```text
-statement      → SELECT targets FROM table where_opt semicolon_opt EOF
-targets        → * | target targets_tail
-target         → identifier
-targets_tail   → , target targets_tail | ε
-table          → identifier
-where_opt      → WHERE expr | ε
-expr           → and_expr or_tail
-or_tail        → OR and_expr or_tail | ε
-and_expr       → predicate and_tail
-and_tail       → AND predicate and_tail | ε
-predicate      → primary predicate_tail
-predicate_tail → comparison primary | IS not_opt NULL | ε
-not_opt        → NOT | ε
-primary        → ( expr ) | identifier | literal
-literal        → integer | decimal | string | NULL | TRUE | FALSE
-comparison     → = | <> | < | <= | > | >=
-semicolon_opt  → ; | ε
+catalog.tsv -> Lexer -> Parser LL(1) -> Analizador semántico
+            -> Ejecutor sobre páginas en disco -> Servidor TCP -> db_client
 ```
 
-`!=` y `<>` comparten token. La tabla `M[no terminal, siguiente terminal]` se
-construye con FIRST/FOLLOW y detección de conflictos. Los terminales distinguen
-`TokenKind` y `Keyword`, porque todas las palabras reservadas comparten categoría.
-El motor usa una pila explícita, sin recursión, y ofrece un callback opcional de
-traza:
+No hay `INSERT`, `UPDATE` ni `DELETE` por SQL. Los datos se generan con `seed` y se leen desde
+archivos de páginas de 8 KiB.
 
-```cpp
-auto select = kravidb::sql::parse_select_ll1(tokens, [](const auto& step) {
-  // step.action: expand, match, accept o error.
-  // step.token_index, step.stack_size y step.production permiten seguir el análisis.
-});
-// select: SqlResult<SelectStmt>, listo para el analyzer.
-```
+## Componentes
 
-Los marcadores del SDT no aparecen en la traza: `step.stack` solo contiene
-símbolos de la gramática. Las listas conservan el orden del texto y `AND`/`OR` se
-asocian a la izquierda. La tabla producción → acción está en
-[`parser_ll1/GRAMMAR.md`](parser_ll1/GRAMMAR.md).
+- **Storage**: página de 8 KiB con slot directory, archivo de relación segmentado, buffer pool con
+  pin/dirty/clock sweep y `HeapFile` que serializa tuplas.
+- **Índice**: B-Tree CLRS con grado `t`, split, búsqueda, `bulk_insert` y estadísticas de altura y
+  splits. Se construye en memoria para la demo y el benchmark.
+- **SQL**: lexer del subconjunto `SELECT`, parser predictivo LL(1) con traza, AST tipado,
+  analizador semántico contra el catálogo y ejecutor de proyección/filtro.
+- **Red**: protocolo de texto por líneas, servidor concurrente con un hilo por cliente y cliente
+  interactivo.
+- **Catálogo**: `catalog.tsv`, sin catálogo de sistema ni transacciones.
 
-### Tipos en el análisis semántico
+## Requisitos
 
-El analyzer resuelve los OIDs `int8`, `varchar`, `numeric`, `float8` y `bool`
-del catálogo a los tipos SQL `bigint`, `varchar`, `decimal`, `float` y `boolean`.
-Las comparaciones numéricas admiten promoción implícita
-`BIGINT → DECIMAL → FLOAT`; el árbol tipado conserva el tipo original de cada
-operando. `BOOLEAN` solo es comparable con `BOOLEAN`, salvo `NULL`, que es
-compatible con cualquier tipo. `WHERE`, `AND` y `OR` requieren booleanos o `NULL`.
+- `clang++` 17+ (CI y desarrollo usan clang-22)
+- `xmake` 2.8+
+- `clang-format` y `clang-tidy` 17+
 
-Por ejemplo, `weight > 3`, `weight > 3.5` y `active = TRUE` son válidos si
-`weight` es FLOAT y `active` es BOOLEAN. `name > 3` (con `name` VARCHAR) y
-`active AND weight` fallan con SQLSTATE `42804`.
-
-Este soporte se limita a metadatos y análisis: los valores FLOAT/BOOLEAN todavía
-no tienen encoding de filas ni soporte de executor/API. `RelCache` puede
-representar sus esquemas, pero estos no validan tuplas físicas de esos tipos.
-Los catálogos nuevos incluyen ambos tipos en `kd_type`; abrir un catálogo antiguo
-sin esas entradas produce `XX001`, sin migrarlo ni reescribirlo automáticamente.
-
-### Política de proyecciones repetidas
-
-La lista explícita de `SELECT` **rechaza**, no advierte, columnas repetidas.
-Después de resolver cada nombre se comprueba su `attnum`: `SELECT id, id FROM t`
-y `SELECT ID, id FROM t` fallan con SQLSTATE `42701` en la segunda aparición.
-`SELECT id, name FROM t` y `SELECT * FROM t` siguen siendo válidos. Los nombres
-se resuelven de izquierda a derecha antes de detectar duplicados, por lo que
-`SELECT nope, nope FROM t` devuelve `42703` si `nope` no existe.
-El parser ya rechaza mezclar `*` con columnas explícitas.
-
-### Vista semántica en terminal
-
-`apps/sql_semantic` es un visor FTXUI del resultado del analyzer. Muestra el
-catálogo demo, el AST decorado con tipos y posiciones, y la resolución de cada
-columna a su `attnum`. No ejecuta la consulta: solo resuelve metadatos y tipos.
+## Inicio rápido
 
 ```bash
-# TUI interactiva
-xmake build kravidb_semantic
-xmake run kravidb_semantic
-
-# AST decorado por consola; exit 1 si hay error léxico, sintáctico o semántico
-xmake run kravidb_semantic --print --query "SELECT * FROM students;"
+xmake -y
+xmake run seed /tmp/kravidb-data 1000
+xmake run db_server /tmp/kravidb-data 5432
 ```
 
-La TUI usa un catálogo en memoria con `students`, `courses` y `enrollments`;
-las columnas cubren `BIGINT`, `VARCHAR`, `FLOAT` y `BOOLEAN`. Teclas: `e` o `/`
-para editar, `Enter` para analizar, `d` para el siguiente demo y `q` para salir.
-En terminales angostas se ocultan las posiciones; `--print` siempre las incluye.
-La descripción completa está en [`semantic_analyzer/README.md`](semantic_analyzer/README.md).
-
-## 🌳 Árbol B y Grado $t$
-
-El índice implementa un Árbol B conforme a la especificación clásica de Cormen, Leiserson, Rivest y Stein (**CLRS**), parametrizado por su grado mínimo $t \ge 2$:
-
-- Cada nodo interno contiene entre $t - 1$ y $2t - 1$ claves ordenadas, y entre $t$ y $2t$ punteros a hijos.
-- **Grado por defecto ($t = 64$):**
-  1. **Capacidad de nodo:** Almacena entre 63 y 127 claves de tipo `int64_t` y hasta 128 punteros por nodo.
-  2. **Alineación y caché:** Un nodo de $t=64$ agrupa claves y punteros en bloques contiguos de memoria que aprovechan las líneas de caché de CPU (L1/L2/L3) y el tamaño típico de bloque de almacenamiento secundario.
-  3. **Profundidad mínima del árbol:** Para un volumen masivo de $1\,000\,000$ de registros, la altura máxima del árbol no excede $h \le \lceil \log_{64}(10^6) \rceil \approx 3$. Esto garantiza que cualquier búsqueda por clave concluye en como máximo 3 saltos de nodo ($< 150 \text{ ns}$).
-  4. **Grado dinámico en visualización:** La API arranca en $t = 2$ para que el visualizador muestre divisiones y permite reconfigurarlo entre $t = 2$ y $t = 64$; $t = 64$ es el default del índice en producción.
-
-<br>
-
-## 🌐 Visualizador Web y API
-
-`kravidb_api` expone el motor de almacenamiento mediante HTTP con [cpp-httplib](https://github.com/yhirose/cpp-httplib) y monta el visualizador web interactivo en Svelte para operar en un único puerto (**8080**):
+En otra terminal:
 
 ```bash
-# 1. Compilar los archivos estáticos del frontend (requiere Bun)
-cd web && VITE_USE_MOCK=false bun run build && cd ..
-
-# 2. Iniciar el servidor API y visualizador en un único origen
-xmake run kravidb_api 8080
+xmake run db_client 127.0.0.1 5432
 ```
 
-Abre [http://localhost:8080](http://localhost:8080) en el navegador para interactuar con el motor en tiempo real.
+Ejemplos dentro del cliente:
 
-### Rutas principales de la API REST
+```text
+kravidb> PING
+OK|PONG
+<EOF>
+kravidb> SUMA|2|3
+OK|5
+<EOF>
+kravidb> SELECT nombre, promedio FROM estudiantes WHERE edad >= 25 AND activo = true;
+OK|rows=300|ms=33.270
+nombre|promedio
+Ana|...
+<EOF>
+```
 
-| Método | Ruta | Descripción |
-|:---|:---|:---|
-| `GET` | `/api/v1/health` | Comprobación de estado del servicio |
-| `GET` | `/api/v1/config` | Configuración actual (grado $t$, tamaño de página) |
-| `POST` | `/api/v1/config` | Modifica el grado $t$ y reconstruye el árbol dinámicamente |
-| `GET` | `/api/v1/btree` | Jerarquía completa de nodos y claves para renderizado |
-| `POST` | `/api/v1/btree/insert` | Inserción de tupla: `{"key": 42, "payload": "..."}` |
-| `GET` | `/api/v1/btree/search?key=42` | Traza del recorrido en el árbol e índices consultados |
-| `GET` | `/api/v1/page/:id` | Volcado hexadecimal y directorio de ranuras de la página `:id` |
-| `POST` | `/api/v1/reset` | Reinicia y re-siembra el motor de almacenamiento |
+## Datos de ejemplo
 
-<br>
+`seed` crea tres tablas con 1000 filas cada una y un `catalog.tsv`:
 
-## 🧪 Pruebas y Benchmarks
+| Tabla | Columnas |
+| --- | --- |
+| `estudiantes` | `id INT PK`, `nombre VARCHAR`, `edad INT`, `promedio FLOAT`, `activo BOOLEAN` |
+| `cursos` | `id INT PK`, `nombre VARCHAR`, `creditos INT` |
+| `inscripciones` | `id INT PK`, `estudiante_id INT`, `curso_id INT`, `nota FLOAT` |
 
-### Pruebas automatizadas (GoogleTest)
+Formato del catálogo:
 
-La suite de pruebas contiene **374 casos automatizados** cubriendo desbordamiento de nodos, división de raíz, inserciones masivas ($10^4$ y $10^5$ claves), integridad de `RowID`, serialización de tuplas, validación de esquemas y rutas de la API con AddressSanitizer y UndefinedBehaviorSanitizer:
+```text
+tabla<TAB>relation<TAB>columna:TIPO[:pk]...
+```
+
+Tipos: `INT`, `FLOAT`, `VARCHAR`, `BOOLEAN`. El archivo de cada tabla es `data/<relation>`.
+
+## Protocolo
+
+- Cada comando es una línea terminada en `\n`.
+- Cada respuesta termina con `<EOF>\n`.
+- `PING` -> `OK|PONG`
+- `SUMA|a|b` -> `OK|suma`
+- `SALIR` -> `OK|Sesion finalizada`
+- SQL -> `OK|rows=N|ms=X.XXX`, cabecera de columnas, filas y `<EOF>`.
+- Errores -> `ERROR|fase|linea:columna|mensaje` con fase `lexical`, `syntax`, `semantic`,
+  `execution` o `protocol`.
+
+## Verificación
 
 ```bash
-# Ejecutar la suite completa de pruebas unitarias
+xmake check
 xmake test
-
-# Para ver el detalle paso a paso de cada caso
-./build/linux/x86_64/debug/kravidb_tests
+xmake lint
 ```
 
-### Benchmarks (Index Scan vs Full Table Scan)
+`xmake lint` es la puerta de merge: clang-format, build y clang-tidy. CI ejecuta lint, tests en
+debug y release, `seed` y un smoke test TCP.
 
-El arnés comparativo en [`benchmarks/benchmark.cpp`](benchmarks/benchmark.cpp) evalúa el rendimiento sobre conjuntos sintéticos de datos ($N = 10^3 \dots 10^6$ registros):
+Benchmark de Index Scan contra Full Scan:
 
 ```bash
-# Reconfigurar en modo release (sin sanitizers que distorsionen la latencia)
 xmake f -c -m release
 xmake run benchmarks
+xmake run benchmarks --benchmark_filter=1000/
 ```
 
-**Resultado representativo ($N = 1\,000\,000$ registros):**
-- **Index Scan (`Table::find_by_index`):** $\sim 132 \text{ ns/op}$ con $O(\log N)$ accesos a nodo.
-- **Full Table Scan (`Table::scan_all`):** $\sim 5.2 \text{ ms/op}$ con $O(N)$ lecturas secuenciales de páginas.
-- **Aceleración:** El índice B-Tree es aproximadamente **$40\,000 \times$ más rápido** que el escaneo completo de la tabla.
+Mide latencia, páginas por operación, accesos al índice y speedup sobre `HeapFile` real. Los
+números de debug no son representativos.
 
-<br>
+## Estructura
 
-## 📂 Estructura
-
-```
-kravidb/
-├── assets/                   # Recursos gráficos (banner, diagramas)
-├── apps/
-│   ├── cli/main.cpp          # Punto de entrada de la CLI
-│   ├── api/main.cpp          # Punto de entrada del servidor HTTP
-│   ├── sql_lexer/main.cpp    # Visor de tokens SQL con FTXUI
-│   ├── sql_parser/main.cpp   # Visor de la traza LL(1) con FTXUI
-│   └── sql_semantic/main.cpp # Visor del catálogo, AST decorado y errores semánticos
-├── parser_ll1/               # Documentación del parser LL(1)
-│   └── GRAMMAR.md            # Gramática, FIRST/FOLLOW, tabla M[A,a] y acciones del SDT
-├── semantic_analyzer/        # Documentación del analyzer y su visor
-│   └── README.md             # Flujo, catálogo demo, uso y alcance
-├── benchmarks/               # Arnés de rendimiento Google Benchmark
-│   └── benchmark.cpp         # Comparativa Index Scan vs Full Table Scan
-├── docs/
-│   └── md/                   # Documentación generada con `xmake docs` (ignorada)
-├── src/
-│   ├── kravidb.cppm          # Preludio público exportador del motor
-│   ├── sql/                  # Lexer, parser, analyzer y formateador SQL
-│   │   └── explain.*         # AST decorado para consola y FTXUI
-│   ├── api/                  # API HTTP REST (cpp-httplib)
-│   │   ├── json.{cpp,cppm}   # Serializador JSON ligero
-│   │   ├── request.*         # Parser del subconjunto JSON de las rutas
-│   │   ├── handlers.*        # Handlers puros, sin transporte
-│   │   ├── serialization.*   # Mapeo de estado del motor al contrato web
-│   │   └── server.{cpp,cppm} # Rutas REST y montaje de activos estáticos
-│   ├── index/                # Módulo de indexación B-Tree
-│   │   ├── btree.{cpp,cppm}  # Lógica de inserción, split preventivo y búsqueda
-│   │   ├── btree_node.cppm   # Definición de nodos internos y hojas
-│   │   └── index.cppm        # Contrato abstracto Index
-│   └── storage/              # Módulo de almacenamiento paged & slotted
-│       ├── engine.{cpp,cppm} # Fachada StorageEngine unificadora
-│       ├── page.cppm         # Página física de 8 KiB: header, ItemId y checksum
-│       ├── page_manager.*    # Buffer contiguo de páginas de 4KB y ranuras
-│       ├── record_store.cppm # Contrato abstracto RecordStore
-│       ├── row_id.cppm       # Empaquetado uint64 de PageID y SlotID
-│       ├── schema.cppm       # Definición de columnas y catálogo de tipos
-│       ├── table.{cpp,cppm}  # Abstracción de tabla con validación de tuplas
-│       └── tuple.cppm        # Serializador binario INT y VARCHAR
-├── tests/                    # Suite de 374 pruebas unitarias con GoogleTest
-├── web/                      # Visualizador interactivo en Svelte + Vite
-├── .github/workflows/
-│   └── ci.yml                # Pipeline de integración continua
-├── .githooks/
-│   └── pre-commit            # Validación antes de cada commit
-├── .clang-format             # Reglas de formateo
-├── .clang-tidy               # Reglas de análisis estático
-├── xmake.lua                 # Configuración de construcción
-└── README.md
+```text
+src/
+  storage/   page, page_source, relation_file, buffer_pool, heap_file,
+             tuple, row_id, table_catalog, wal (Noop)
+  index/     btree, btree_node, index contract
+  sql/       source, error, ast, lexer, select_ll1, select_query, select_analyzer
+  execution/ executor
+  network/   protocol, server, client
+apps/
+  seed/       genera datos y construye índices de demo
+  db_server/  servidor TCP
+  db_client/  cliente interactivo
+benchmarks/   Index Scan vs Full Scan
+tests/        GoogleTest
 ```
 
-<br>
+## Limitaciones conocidas
 
-## ✅ Calidad de código
+- El servidor ejecuta `SELECT` con **SeqScan**; el B-Tree se usa en `seed` y en el benchmark.
+- El índice no se persiste: se reconstruye al generar los datos.
+- No hay `INSERT`/`UPDATE`/`DELETE`, transacciones, WAL real ni catálogo de sistema.
+- El buffer pool se conserva con `NoopWal` para la demo de la Fase 1.
 
-Todos los *pull requests* pasan por **GitHub Actions** (`.github/workflows/ci.yml`). Cada commit debe superar las verificaciones de **formato** y **compilación** antes de poder fusionarse.
+## Documentación
 
-> [!TIP]
-> Activa el hook local **una sola vez** y cada `git commit` validará formato, compilación y análisis estático de forma automática:
-> ```bash
-> git config core.hooksPath .githooks
-> ```
-
-<details>
-<summary><b>🔧 Verificaciones manuales</b> — los mismos comandos que corre la CI</summary>
-
-<br>
-
-```bash
-# 1. Formatear todos los archivos fuente automáticamente
-find src apps tests -name "*.cpp" -o -name "*.cppm" | xargs clang-format -i
-
-# 2. Verificar el formato (comprobación de CI)
-find src apps tests -name "*.cpp" -o -name "*.cppm" | xargs clang-format --dry-run --Werror
-
-# 3. Compilación limpia con AddressSanitizer / UBSan
-xmake f -c -m debug
-xmake
-xmake run kravidb
-
-# 4. Análisis estático con clang-tidy
-find src apps -name "*.cpp" -o -name "*.cppm" | xargs clang-tidy -p .
-```
-
-</details>
-
-<br>
-
-## 🔄 Modos de compilación
-
-| Modo | Comando | Características |
-|:---|:---|:---|
-| 🐞 **Debug** | `xmake f -m debug` | Símbolos de depuración · sin optimización · ASan + UBSan |
-| 🚀 **Release** | `xmake f -m release` | Optimización máxima · símbolos ocultos |
-
-```bash
-# Cambiar a modo release y compilar
-xmake f -c -m release
-xmake
-```
-
-<br>
-
-## 🌿 Flujo de trabajo
-
-El proyecto trabaja sobre dos ramas principales, `main` y `dev`. La CI se dispara en cada *push* y *pull request* hacia ellas.
-
-```mermaid
-flowchart LR
-    A[Rama desde dev] --> B[Cambios + checks locales]
-    B --> C[Pull request a dev]
-    C --> D{CI en verde?}
-    D -->|Sí| E[Merge]
-    D -->|No| B
-```
-
-> [!IMPORTANT]
-> Espera a que la CI pase en verde ✅ antes de fusionar cualquier *pull request*.
-
-<br>
-
----
-
-<div align="center">
-
-**kravidb** · Proyecto del curso de EDA · equipo **CHOCEK-RB**
-
-<sub>Hecho con 💙 y mucho C++</sub>
-
-</div>
+- `AGENTS.md`: comandos, estilo y reglas de contribución.
+- `docs/`: documentación generada con `xmake docs`.
+- El informe de arquitectura y decisiones vive en el contexto local `.agents/` y no se versiona.
