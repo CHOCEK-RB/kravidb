@@ -42,6 +42,9 @@ export import storage.heap_tuple;
 /// \brief Page source contract and in-memory adapter (`PageSource`, `MemoryPageSource`).
 export import storage.page_source;
 
+/// \brief Append-only heap of tuples over a buffer pool (`HeapFile`).
+export import storage.heap_file;
+
 /// \brief Buffer pool contract (`BufferPool`, `PageGuard`, `BufferTag`).
 export import storage.buffer_pool;
 
