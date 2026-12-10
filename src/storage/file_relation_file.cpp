@@ -361,10 +361,9 @@ class FileRelationFile::Impl {
           continue;
         }
         const auto suffix = std::string_view{filename}.substr(segment_prefix.size());
-        // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage)
-        const auto [end, error] = std::from_chars(suffix.data(), suffix.end(), segment);
+        const auto [end, error] = std::from_chars(suffix.begin(), suffix.end(), segment);
         // NOLINTNEXTLINE(bugprone-invalid-enum-default-initialization)
-        if (error != std::errc{} || end != suffix.end()) {
+        if (static_cast<int>(error) != 0 || end != suffix.end()) {
           continue;
         }
       }

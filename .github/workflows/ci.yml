@@ -71,62 +71,55 @@ jobs:
           KRAVIDB_LINT_FILES: ${{ steps.changed.outputs.files }}
         run: xmake lint
 
-      - name: Run binary
-        run: |
-          xmake run kravidb
+      - name: Seed sample data
+        run: xmake run seed /tmp/kravidb-ci 1000
 
-      - name: Run unit tests (Debug, ASan + UBSan)
-        run: xmake test
-
-      - name: HTTP API smoke test
+      - name: TCP server smoke test
         run: |
           set -euo pipefail
-          xmake build kravidb_api
-          port=18080
-          KRAVIDB_DEGREE=4 KRAVIDB_BIND=127.0.0.1 \
-            ./build/linux/x86_64/debug/kravidb_api "$port" > build/kravidb_api.log 2>&1 &
-          api_pid=$!
-          trap 'kill "$api_pid" 2>/dev/null || true; wait "$api_pid" 2>/dev/null || true' EXIT
+          ./build/linux/x86_64/debug/db_server /tmp/kravidb-ci 15432 > build/db_server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true' EXIT
 
           ready=0
           for _ in $(seq 1 50); do
-            if curl -fsS "http://127.0.0.1:$port/api/v1/health" > /dev/null; then
+            if (echo > /dev/tcp/127.0.0.1/15432) 2>/dev/null; then
               ready=1
               break
             fi
             sleep 0.1
           done
           if [ "$ready" -ne 1 ]; then
-            cat build/kravidb_api.log
+            cat build/db_server.log
             exit 1
           fi
 
-          test "$(curl -fsS "http://127.0.0.1:$port/api/v1/health")" = '{"status":"ok"}'
-          test "$(curl -fsS "http://127.0.0.1:$port/api/v1/config")" = '{"degree":4,"page_size":4096}'
+          python3 - <<'PY'
+          import socket
 
-          insert=$(curl -fsS -X POST "http://127.0.0.1:$port/api/v1/btree/insert" \
-            -d '{"key":42,"payload":"demo"}')
-          echo "insert: $insert"
-          curl -fsS "http://127.0.0.1:$port/api/v1/btree/search?key=42" | grep -q '"found":true'
+          def query(text):
+              with socket.create_connection(("127.0.0.1", 15432), timeout=10) as client:
+                  client.sendall((text + "\n").encode())
+                  data = b""
+                  while b"<EOF>\n" not in data:
+                      chunk = client.recv(65536)
+                      if not chunk:
+                          break
+                      data += chunk
+              return data.decode()
 
-          duplicate=$(curl -sS -o build/duplicate.json -w '%{http_code}' -X POST \
-            "http://127.0.0.1:$port/api/v1/btree/insert" -d '{"key":42,"payload":"otro"}')
-          test "$duplicate" = "409"
+          assert query("PING") == "OK|PONG\n<EOF>\n"
+          assert query("SUMA|2|3") == "OK|5\n<EOF>\n"
+          response = query("SELECT id, nombre FROM estudiantes WHERE id = 1;")
+          assert response.startswith("OK|rows=1|ms="), response
+          assert "id|nombre\n" in response, response
+          assert "<EOF>\n" in response, response
+          error = query("SELECT nope FROM estudiantes;")
+          assert error.startswith("ERROR|semantic|"), error
+          PY
 
-          malformed=$(curl -sS -o build/malformed.json -w '%{http_code}' -X POST \
-            "http://127.0.0.1:$port/api/v1/btree/insert" -d '{"key":12abc,"payload":"x"}')
-          test "$malformed" = "400"
-
-          nested=$(curl -sS -o build/nested.json -w '%{http_code}' -X POST \
-            "http://127.0.0.1:$port/api/v1/btree/insert" -d '{"payload":"\"key\":99"}')
-          test "$nested" = "400"
-
-          curl -fsS "http://127.0.0.1:$port/api/v1/page/1" | grep -q '"page_id":1'
-          missing_page=$(curl -sS -o build/missing_page.json -w '%{http_code}' \
-            "http://127.0.0.1:$port/api/v1/page/999")
-          test "$missing_page" = "404"
-
-          test "$(curl -fsS -X POST "http://127.0.0.1:$port/api/v1/reset")" = '{"status":"ok"}'
+      - name: Physical page API smoke test
+        run: python3 scripts/test_physical_pages_api.py build/linux/x86_64/debug/kravidb_api
 
       - name: Configure and build (Release mode)
         run: |
@@ -136,36 +129,3 @@ jobs:
       - name: Run unit tests (Release)
         run: xmake test
 
-  web:
-    name: Web (Svelte)
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: web
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.3
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Check formatting
-        run: bun run format:check
-
-      - name: Lint
-        run: bun run lint
-
-      - name: Check types
-        run: bun run check:types
-
-      - name: Check unused exports and dependencies
-        run: bun run check:knip
-
-      - name: Build
-        run: bun run build

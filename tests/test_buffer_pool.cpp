@@ -144,6 +144,22 @@ TEST(BufferPool, PinnedFrameIsNeverEvicted) {
   EXPECT_EQ(pool.stats().evictions, 1U);
 }
 
+constexpr BlockNumber eviction_pages = 8;
+
+TEST(BufferPool, EvictsFramesWithFullUsageCounts) {
+  CountingSource source;
+  RecordingWal wal;
+  ClockSweepBufferPool pool{2, source, wal};
+
+  for (BlockNumber block = 0; block < eviction_pages; ++block) {
+    auto page = pool.new_page(make_tag(block));
+    ASSERT_NE(page, nullptr);
+  }
+
+  EXPECT_GT(pool.stats().evictions, 0U);
+  EXPECT_EQ(pool.stats().pinned_pages, 0U);
+}
+
 TEST(BufferPool, DirtyFrameIsWrittenBeforeReuse) {
   CountingSource source;
   RecordingWal wal;

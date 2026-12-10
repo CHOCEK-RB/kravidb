@@ -408,6 +408,25 @@ TEST(BTreeInsertStats, ReportsNoSplitWhenItFits) {
   EXPECT_FALSE(last.promoted_key.has_value());
 }
 
+TEST(BTreeBulkInsert, CountsEntriesSplitsAndHeight) {
+  constexpr std::size_t count = 50;
+  std::vector<std::pair<Key, RowID>> entries;
+  entries.reserve(count);
+  for (std::size_t index = 0; index < count; ++index) {
+    entries.emplace_back(static_cast<Key>(index), static_cast<RowID>(index));
+  }
+
+  BTree tree{minimum_degree};
+  const auto stats = tree.bulk_insert(entries);
+
+  EXPECT_EQ(stats.inserted, count);
+  EXPECT_GT(stats.split_events, 0U);
+  EXPECT_GT(stats.height, 0U);
+  for (const auto& [key, row_id] : entries) {
+    EXPECT_EQ(tree.search(key), row_id);
+  }
+}
+
 TEST(BTreeSearchTrace, RecordsPathOnHit) {
   BTree tree{minimum_degree};
   constexpr std::size_t count = 50;

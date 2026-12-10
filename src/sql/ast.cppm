@@ -1,5 +1,5 @@
 /// \file
-/// \brief Typed abstract syntax tree for the supported SQL subset.
+/// \brief Abstract syntax tree for the supported SELECT subset.
 
 export module sql.ast;
 
@@ -78,104 +78,12 @@ struct Expr {
   Node node;
 };
 
-/// \brief Precision and scale of a SQL DECIMAL type.
-struct DecimalType {
-  std::uint8_t precision{0};
-  std::uint8_t scale{0};
-};
-
-/// \brief Supported SQL type names.
-enum class TypeNameKind : std::uint8_t { bigint, varchar, decimal, float8, boolean };
-
-/// \brief SQL type name before conversion to a storage field type.
-struct TypeName {
-  TypeNameKind kind{};
-  std::optional<DecimalType> decimal;  // only for TypeNameKind::decimal
-  SourcePosition position;
-};
-
-/// \brief Column definition as written in a CREATE TABLE or ALTER TABLE.
-struct ColumnDef {
-  Identifier name;
-  TypeName type;
-  bool is_primary_key{false};
-};
-
 /// \brief One SELECT statement.
 struct SelectStmt {
   std::vector<Identifier> targets;  // empty = '*'
   Identifier table;
   std::unique_ptr<Expr> where;
 };
-
-/// \brief One INSERT statement.
-struct InsertStmt {
-  Identifier table;
-  std::vector<Identifier> columns;  // empty = all columns in order
-  std::vector<Literal> values;
-};
-
-/// \brief One SET assignment of an UPDATE statement.
-struct Assignment {
-  Identifier column;
-  Literal value;
-};
-
-/// \brief One UPDATE statement.
-struct UpdateStmt {
-  Identifier table;
-  std::vector<Assignment> assignments;
-  std::unique_ptr<Expr> where;
-};
-
-/// \brief One DELETE statement.
-struct DeleteStmt {
-  Identifier table;
-  std::unique_ptr<Expr> where;
-};
-
-/// \brief One CREATE TABLE statement.
-struct CreateTableStmt {
-  Identifier table;
-  std::vector<ColumnDef> columns;
-};
-
-/// \brief One CREATE INDEX statement.
-struct CreateIndexStmt {
-  Identifier index;
-  Identifier table;
-  Identifier column;
-  bool unique{false};
-};
-
-/// \brief One DROP TABLE statement.
-struct DropTableStmt {
-  Identifier table;
-  bool if_exists{false};
-};
-
-/// \brief One DROP INDEX statement.
-struct DropIndexStmt {
-  Identifier index;
-  bool if_exists{false};
-};
-
-/// \brief One ALTER TABLE ... ADD COLUMN statement.
-struct AlterTableAddColumnStmt {
-  Identifier table;
-  ColumnDef column;
-};
-
-/// \brief One ALTER TABLE ... DROP COLUMN statement.
-struct AlterTableDropColumnStmt {
-  Identifier table;
-  Identifier column;
-};
-
-/// \brief Any supported SQL statement.
-using Stmt =
-    std::variant<SelectStmt, InsertStmt, UpdateStmt, DeleteStmt, CreateTableStmt, CreateIndexStmt,
-                 DropTableStmt, DropIndexStmt, AlterTableAddColumnStmt, AlterTableDropColumnStmt>;
 
 BinaryExpr::BinaryExpr(BinaryOp operation, SourcePosition position, std::unique_ptr<Expr> left,
                        std::unique_ptr<Expr> right)

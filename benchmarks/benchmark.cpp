@@ -1,12 +1,11 @@
 // Benchmark harness (Google Benchmark): compares Index Scan O(log n) against
 // Full Table Scan O(n) over growing volumes of rows.
 //
-// Synthetic dataset: N `(i, payload)` tuples inserted through `Table`, so the
-// real path (RecordStore + BTree) is exercised. It measures per-operation
-// latency and logical Page I/O:
-//   - Index Scan (`Table::find_by_index`): reads one data page per hit and walks
-//     O(log n) index nodes (resident in memory).
-//   - Full Scan (`Table::scan_all`): walks every page in the store.
+// Synthetic dataset: N `(i, payload)` tuples appended through `HeapFile`, then
+// indexed with `BTree::bulk_insert`. It measures per-operation latency and
+// logical Page I/O:
+//   - Index Scan: searches the B-tree and reads one data page per hit.
+//   - Full Scan: walks every heap page.
 
 #include <benchmark/benchmark.h>
 
@@ -15,9 +14,15 @@ import kravidb;
 
 namespace {
 
+using kravidb::index::BTree;
 using kravidb::index::Key;
+using kravidb::storage::ClockSweepBufferPool;
 using kravidb::storage::Field;
-using kravidb::storage::StorageEngine;
+using kravidb::storage::HeapFile;
+using kravidb::storage::MemoryPageSource;
+using kravidb::storage::NoopWal;
+using kravidb::storage::RelFileNode;
+using kravidb::storage::RowID;
 using kravidb::storage::Tuple;
 
 constexpr std::size_t min_rows = 1'000;
@@ -31,6 +36,8 @@ constexpr std::uint64_t decimal_base = 10;
 constexpr int width_rows = 10;
 constexpr int width_metric = 16;
 constexpr int width_speedup = 12;
+constexpr std::size_t buffer_frames = 256;
+constexpr std::uint32_t relation_id = 1;
 
 // Deterministic fixed-length payload (SSO, no extra allocation).
 [[nodiscard]] auto make_payload(std::size_t row) -> std::string {
@@ -45,7 +52,11 @@ constexpr int width_speedup = 12;
 }
 
 struct Dataset {
-  StorageEngine engine;
+  MemoryPageSource source;
+  NoopWal wal;
+  ClockSweepBufferPool pool{buffer_frames, source, wal};
+  HeapFile heap{pool, source, RelFileNode{.tablespace = 1, .database = 1, .relation = relation_id}};
+  BTree index;
   std::vector<Key> queries;
 };
 
@@ -58,10 +69,16 @@ struct Dataset {
   std::mt19937_64 rng{rng_seed};
   std::ranges::shuffle(order, rng);
 
+  std::vector<std::pair<Key, RowID>> entries;
+  entries.reserve(rows);
   for (const std::size_t row : order) {
     const auto key = static_cast<Key>(row);
-    data->engine.table().insert(Tuple{std::vector<Field>{Field{key}, Field{make_payload(row)}}});
+    const auto row_id =
+        data->heap.append(Tuple{std::vector<Field>{Field{key}, Field{make_payload(row)}}});
+    entries.emplace_back(key, row_id);
   }
+  data->heap.flush();
+  static_cast<void>(data->index.bulk_insert(entries));
 
   const std::size_t take = std::min(query_count, rows);
   data->queries.reserve(take);
@@ -109,51 +126,55 @@ class ScanBenchmark : public benchmark::Fixture {
 // cppcoreguidelines-owning-memory)
 BENCHMARK_DEFINE_F(ScanBenchmark, IndexScan)(benchmark::State& state) {
   state.SetComplexityN(state.range(0));
-  auto& engine = dataset().engine;
-  const auto& queries = dataset().queries;
+  auto& data = dataset();
   std::size_t hits = 0;
   std::size_t cursor = 0;
-  engine.records().reset_stats();
-  engine.index().reset_search_stats();
+  std::size_t node_accesses = 0;
+  const auto before = data.pool.stats();
 
   for (auto _ : state) {
-    const auto key = queries.at(cursor % queries.size());
-    const auto found = engine.table().find_by_index(key);
-    if (found.has_value()) {
-      ++hits;
-      benchmark::DoNotOptimize(found.value().fields().size());
+    const auto key = data.queries.at(cursor % data.queries.size());
+    const auto result = data.index.search_with_stats(key);
+    node_accesses += result.stats.node_accesses;
+    if (result.row_id.has_value()) {
+      const auto tuple = data.heap.read(*result.row_id);
+      if (tuple.has_value()) {
+        ++hits;
+        benchmark::DoNotOptimize(tuple->fields().size());
+      }
     }
     ++cursor;
   }
 
-  const auto page_reads = engine.records().stats().page_reads;
-  const auto search_stats = engine.index().last_search_stats();
+  const auto after = data.pool.stats();
+  const auto page_accesses = (after.hits + after.misses) - (before.hits + before.misses);
   const auto iterations = static_cast<std::size_t>(state.iterations());
 
   state.counters["hits"] = static_cast<double>(hits);
-  state.counters["pages/op"] = per_iteration(page_reads, iterations);
-  state.counters["index_nodes/op"] = static_cast<double>(search_stats.node_accesses);
-  state.counters["key_cmps/op"] = static_cast<double>(search_stats.key_comparisons);
+  state.counters["pages/op"] = per_iteration(page_accesses, iterations);
+  state.counters["index_nodes/op"] = per_iteration(node_accesses, iterations);
 }
 
 BENCHMARK_DEFINE_F(ScanBenchmark, FullScan)(benchmark::State& state) {
   state.SetComplexityN(state.range(0));
-  auto& engine = dataset().engine;
+  auto& data = dataset();
   std::size_t scanned = 0;
+  const auto before = data.pool.stats();
 
   for (auto _ : state) {
-    const auto rows = engine.table().scan_all();
-    scanned = rows.size();
-    benchmark::DoNotOptimize(rows.data());
+    data.heap.scan([&scanned](RowID, const Tuple&) {
+      ++scanned;
+      return true;
+    });
   }
 
-  // `scan_all` uses `slot_at`, which does not touch `PageIOStats`; the full
-  // scan's logical I/O is, by construction, the number of pages traversed.
-  const auto pages = engine.records().page_count();
+  const auto after = data.pool.stats();
+  const auto page_accesses = (after.hits + after.misses) - (before.hits + before.misses);
+  const auto iterations = static_cast<std::size_t>(state.iterations());
+
   state.counters["hits"] = static_cast<double>(scanned);
-  state.counters["pages/op"] = static_cast<double>(pages);
+  state.counters["pages/op"] = per_iteration(page_accesses, iterations);
   state.counters["index_nodes/op"] = 0.0;
-  state.counters["key_cmps/op"] = 0.0;
 }
 
 BENCHMARK_REGISTER_F(ScanBenchmark, IndexScan)

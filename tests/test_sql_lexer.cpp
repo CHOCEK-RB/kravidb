@@ -7,24 +7,22 @@ namespace {
 
 namespace sql = kravidb::sql;
 
-TEST(SqlLexerTypes, RecognizesFloatBooleanAndIntegerAliasesCaseInsensitively) {
-  auto tokens = sql::tokenize("FlOaT BoOlEaN TrUe FaLsE InT InTeGeR");
+TEST(SqlLexerTypes, RecognizesBooleanLiteralKeywordsCaseInsensitively) {
+  auto tokens = sql::tokenize("TrUe FaLsE");
   ASSERT_TRUE(tokens.has_value()) << tokens.error().message;
-  const std::array keywords{sql::Keyword::float_, sql::Keyword::boolean, sql::Keyword::true_,
-                            sql::Keyword::false_, sql::Keyword::int_,    sql::Keyword::integer};
+  const std::array keywords{sql::Keyword::true_, sql::Keyword::false_};
   ASSERT_EQ(tokens->size(), keywords.size() + 1);
   for (std::size_t index = 0; index < keywords.size(); ++index) {
     EXPECT_EQ(tokens->at(index).kind, sql::TokenKind::keyword);
     EXPECT_EQ(tokens->at(index).keyword, keywords.at(index));
   }
-  auto identifiers = sql::tokenize("floating boolean_flag true_value falsehood integer_id");
+  auto identifiers = sql::tokenize("true_value falsehood boolean int integer");
   ASSERT_TRUE(identifiers.has_value());
   for (const auto& token : *identifiers) {
     EXPECT_TRUE(token.kind == sql::TokenKind::identifier ||
                 token.kind == sql::TokenKind::end_of_input);
   }
 }
-
 using namespace sql;
 
 constexpr std::size_t byte_1 = 1;
@@ -48,51 +46,36 @@ constexpr std::size_t byte_19 = 19;
 constexpr std::size_t byte_20 = 20;
 constexpr std::size_t byte_21 = 21;
 constexpr std::size_t byte_22 = 22;
-constexpr std::size_t byte_25 = 25;
 constexpr std::size_t byte_26 = 26;
 constexpr std::size_t byte_27 = 27;
 constexpr std::size_t byte_32 = 32;
 constexpr std::size_t byte_38 = 38;
-constexpr std::size_t byte_40 = 40;
 constexpr std::size_t byte_42 = 42;
-constexpr std::size_t byte_43 = 43;
 constexpr std::size_t byte_45 = 45;
 constexpr std::size_t byte_48 = 48;
 constexpr std::size_t byte_52 = 52;
-constexpr std::size_t byte_53 = 53;
 constexpr std::size_t byte_60 = 60;
-constexpr std::size_t byte_62 = 62;
 constexpr std::size_t byte_63 = 63;
 constexpr std::size_t byte_67 = 67;
-constexpr std::size_t byte_68 = 68;
 constexpr std::size_t byte_71 = 71;
 constexpr std::size_t byte_72 = 72;
-constexpr std::size_t byte_75 = 75;
-constexpr std::size_t byte_76 = 76;
-constexpr std::size_t byte_78 = 78;
-constexpr std::size_t byte_79 = 79;
-constexpr std::size_t byte_80 = 80;
-constexpr std::size_t byte_81 = 81;
-constexpr std::size_t byte_82 = 82;
-constexpr std::size_t byte_83 = 83;
 
 constexpr std::size_t max_identifier_bytes = 63;
 constexpr std::size_t too_long_identifier_bytes = 64;
 constexpr std::size_t large_number_digits = 100;
 
-constexpr std::array<std::pair<std::string_view, Keyword>, 32> keyword_table{
+constexpr std::array<std::pair<std::string_view, Keyword>, 10> keyword_table{
     {
-        {"add", Keyword::add},         {"alter", Keyword::alter},     {"and", Keyword::and_},
-        {"bigint", Keyword::bigint},   {"column", Keyword::column},   {"create", Keyword::create},
-        {"decimal", Keyword::decimal}, {"delete", Keyword::delete_},  {"drop", Keyword::drop},
-        {"exists", Keyword::exists},   {"from", Keyword::from},       {"if", Keyword::if_},
-        {"index", Keyword::index},     {"insert", Keyword::insert},   {"int8", Keyword::int8},
-        {"into", Keyword::into},       {"is", Keyword::is},           {"key", Keyword::key},
-        {"not", Keyword::not_},        {"null", Keyword::null},       {"numeric", Keyword::numeric},
-        {"or", Keyword::or_},          {"primary", Keyword::primary}, {"select", Keyword::select},
-        {"set", Keyword::set},         {"table", Keyword::table},     {"text", Keyword::text},
-        {"unique", Keyword::unique},   {"update", Keyword::update},   {"values", Keyword::values},
-        {"varchar", Keyword::varchar}, {"where", Keyword::where},
+        {"and", Keyword::and_},
+        {"false", Keyword::false_},
+        {"from", Keyword::from},
+        {"is", Keyword::is},
+        {"not", Keyword::not_},
+        {"null", Keyword::null},
+        {"or", Keyword::or_},
+        {"select", Keyword::select},
+        {"true", Keyword::true_},
+        {"where", Keyword::where},
     },
 };
 
@@ -404,36 +387,6 @@ TEST(SqlLexer, TokenizesSelectStatement) {
   expect_token(tokens.at(index++), TokenKind::keyword, "null", byte_67, Keyword::null);
   expect_token(tokens.at(index++), TokenKind::semicolon, ";", byte_71);
   expect_token(tokens.at(index++), TokenKind::end_of_input, "", byte_72);
-}
-
-TEST(SqlLexer, TokenizesCreateTableStatement) {
-  const auto tokens = tokenize_ok(
-      "CREATE TABLE users (uid BIGINT PRIMARY KEY, payload VARCHAR, saldo "
-      "DECIMAL(12,2));");
-  ASSERT_EQ(tokens.size(), 22U);
-  std::size_t index = 0;
-  expect_token(tokens.at(index++), TokenKind::keyword, "create", byte_1, Keyword::create);
-  expect_token(tokens.at(index++), TokenKind::keyword, "table", byte_8, Keyword::table);
-  expect_token(tokens.at(index++), TokenKind::identifier, "users", byte_14);
-  expect_token(tokens.at(index++), TokenKind::left_paren, "(", byte_20);
-  expect_token(tokens.at(index++), TokenKind::identifier, "uid", byte_21);
-  expect_token(tokens.at(index++), TokenKind::keyword, "bigint", byte_25, Keyword::bigint);
-  expect_token(tokens.at(index++), TokenKind::keyword, "primary", byte_32, Keyword::primary);
-  expect_token(tokens.at(index++), TokenKind::keyword, "key", byte_40, Keyword::key);
-  expect_token(tokens.at(index++), TokenKind::comma, ",", byte_43);
-  expect_token(tokens.at(index++), TokenKind::identifier, "payload", byte_45);
-  expect_token(tokens.at(index++), TokenKind::keyword, "varchar", byte_53, Keyword::varchar);
-  expect_token(tokens.at(index++), TokenKind::comma, ",", byte_60);
-  expect_token(tokens.at(index++), TokenKind::identifier, "saldo", byte_62);
-  expect_token(tokens.at(index++), TokenKind::keyword, "decimal", byte_68, Keyword::decimal);
-  expect_token(tokens.at(index++), TokenKind::left_paren, "(", byte_75);
-  expect_token(tokens.at(index++), TokenKind::integer_literal, "12", byte_76);
-  expect_token(tokens.at(index++), TokenKind::comma, ",", byte_78);
-  expect_token(tokens.at(index++), TokenKind::integer_literal, "2", byte_79);
-  expect_token(tokens.at(index++), TokenKind::right_paren, ")", byte_80);
-  expect_token(tokens.at(index++), TokenKind::right_paren, ")", byte_81);
-  expect_token(tokens.at(index++), TokenKind::semicolon, ";", byte_82);
-  expect_token(tokens.at(index++), TokenKind::end_of_input, "", byte_83);
 }
 
 TEST(SqlLexer, TokenizesSelectStar) {

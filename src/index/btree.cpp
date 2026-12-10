@@ -161,6 +161,17 @@ auto BTree::insert_with_stats(Key key, RowID row_id) -> InsertStats {
   return last_insert_stats();
 }
 
+auto BTree::bulk_insert(std::span<const std::pair<Key, RowID>> entries) -> BulkInsertStats {
+  BulkInsertStats stats{.inserted = entries.size()};
+  for (const auto& [key, row_id] : entries) {
+    if (insert_with_stats(key, row_id).split_occurred) {
+      ++stats.split_events;
+    }
+  }
+  stats.height = height();
+  return stats;
+}
+
 void BTree::split_child(BTreeNode* parent, std::size_t index, BTreeNode* child) {
   BTreeNode* new_child = create_node(child->is_leaf());
   const auto min_degree = static_cast<std::size_t>(degree_);

@@ -145,6 +145,20 @@ class Page {
   /// \brief Bytes between `pd_lower` and `pd_upper`.
   [[nodiscard]] auto free_space() const noexcept -> std::size_t;
 
+  /// \brief True when a tuple of `bytes` also fits its line pointer.
+  [[nodiscard]] auto has_space(std::size_t bytes) const noexcept -> bool;
+
+  /// \brief Copies a serialized tuple into the free area and adds its line pointer.
+  ///
+  /// Throws `std::length_error` when the tuple does not fit.
+  auto insert_tuple(std::span<const std::byte> bytes) -> std::uint16_t;
+
+  /// \brief Bytes of the tuple stored at `slot`.
+  ///
+  /// Throws `std::out_of_range` for a missing slot and `std::invalid_argument`
+  /// when the slot does not reference a normal tuple.
+  [[nodiscard]] auto tuple_at(std::uint16_t slot) const -> std::span<const std::byte>;
+
   /// \brief Checks the header invariants, the item ids and the checksum.
   [[nodiscard]] auto validate() const noexcept -> bool;
 
@@ -285,6 +299,46 @@ inline auto Page::free_space() const noexcept -> std::size_t {
     return 0;
   }
   return static_cast<std::size_t>(page_header.pd_upper - page_header.pd_lower);
+}
+
+inline auto Page::has_space(std::size_t bytes) const noexcept -> bool {
+  if (bytes == 0 || bytes > ItemId::length_mask) {
+    return false;
+  }
+  return free_space() >= bytes + sizeof(ItemId);
+}
+
+inline auto Page::insert_tuple(std::span<const std::byte> bytes) -> std::uint16_t {
+  if (!has_space(bytes.size())) {
+    throw std::length_error{"page has no room for the tuple"};
+  }
+  auto page_header = header();
+  const auto offset = static_cast<std::uint16_t>(page_header.pd_upper - bytes.size());
+  std::ranges::copy(bytes, mutable_bytes().subspan(offset).begin());
+  page_header.pd_upper = offset;
+  set_header(page_header);
+
+  ItemId item;
+  item.set_offset(offset);
+  item.set_flags(ItemIdFlag::normal);
+  item.set_length(static_cast<std::uint16_t>(bytes.size()));
+  const auto slot = add_item(item);
+  set_checksum();
+  return slot;
+}
+
+inline auto Page::tuple_at(std::uint16_t slot) const -> std::span<const std::byte> {
+  const auto entry = item(slot);
+  if (entry.flags() != ItemIdFlag::normal) {
+    throw std::invalid_argument{"page slot is not a normal tuple"};
+  }
+  const auto page_header = header();
+  const auto offset = static_cast<std::size_t>(entry.offset());
+  const auto length = static_cast<std::size_t>(entry.length());
+  if (offset < page_header.pd_upper || offset + length > page_header.pd_special) {
+    throw std::out_of_range{"page tuple lies outside the tuple area"};
+  }
+  return bytes().subspan(offset, length);
 }
 
 inline auto Page::validate() const noexcept -> bool {

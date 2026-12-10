@@ -12,7 +12,6 @@ end
 
 add_requires("gtest", { system = false, configs = { main = true } })
 add_requires("benchmark", { system = false })
-add_requires("cpp-httplib")
 add_requires("ftxui 7.0.3")
 
 function kravidb_common()
@@ -45,16 +44,6 @@ kravidb_mode(true)
 
 add_files("src/**.cppm", { public = true })
 add_files("src/**.cpp")
-add_packages("cpp-httplib")
-
-target("kravidb")
-set_kind("binary")
-kravidb_common()
-kravidb_mode(true)
-set_rundir("$(projectdir)")
-
-add_files("apps/cli/main.cpp")
-add_deps("kravidb_lib")
 
 target("kravidb_tests")
 set_kind("binary")
@@ -76,44 +65,41 @@ add_files("benchmarks/**.cpp")
 add_packages("benchmark")
 add_deps("kravidb_lib")
 
-target("kravidb_api")
+target("seed")
 set_kind("binary")
 kravidb_common()
 kravidb_mode(true)
 set_rundir("$(projectdir)")
 
-add_files("apps/api/main.cpp")
-add_packages("cpp-httplib")
+add_files("apps/seed/main.cpp")
 add_deps("kravidb_lib")
 
-target("kravidb_lexer")
+target("db_server")
 set_kind("binary")
 kravidb_common()
 kravidb_mode(true)
 set_rundir("$(projectdir)")
 
-add_files("apps/sql_lexer/main.cpp")
+add_files("apps/db_server/main.cpp")
+add_deps("kravidb_lib")
+
+target("db_tui")
+set_kind("binary")
+kravidb_common()
+kravidb_mode(true)
+set_rundir("$(projectdir)")
+
+add_files("apps/db_tui/main.cpp")
 add_packages("ftxui", {components = {"screen", "dom", "component"}})
 add_deps("kravidb_lib")
 
-target("kravidb_parser")
+target("db_client")
 set_kind("binary")
 kravidb_common()
 kravidb_mode(true)
 set_rundir("$(projectdir)")
 
-add_files("apps/sql_parser/main.cpp")
-add_packages("ftxui", {components = {"screen", "dom", "component"}})
-add_deps("kravidb_lib")
-
-target("kravidb_semantic")
-set_kind("binary")
-kravidb_common()
-kravidb_mode(true)
-set_rundir("$(projectdir)")
-
-add_files("apps/sql_semantic/main.cpp")
-add_packages("ftxui", {components = {"screen", "dom", "component"}})
+add_files("apps/db_client/main.cpp")
 add_deps("kravidb_lib")
 
 task("lint")
