@@ -120,7 +120,7 @@ struct UiState {
 [[nodiscard]] auto parse_port(std::string_view text) -> std::uint16_t {
   std::uint32_t value{0};
   const auto result = std::from_chars(text.begin(), text.end(), value);
-  if (result.ec != std::errc{} || result.ptr != text.end() || value > max_port) {
+  if (static_cast<int>(result.ec) != 0 || result.ptr != text.end() || value > max_port) {
     return 0;
   }
   return static_cast<std::uint16_t>(value);

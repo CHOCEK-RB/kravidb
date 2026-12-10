@@ -31,7 +31,7 @@ using storage::TableMeta;
   // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
   const auto* end = text.data() + text.size();
   const auto result = std::from_chars(begin, end, value, std::chars_format::general);
-  if (result.ec != std::errc{} || result.ptr != end) {
+  if (static_cast<int>(result.ec) != 0 || result.ptr != end) {
     return std::nullopt;
   }
   return value;

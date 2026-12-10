@@ -119,7 +119,7 @@ namespace detail {
 [[nodiscard]] inline auto parse_relation(std::string_view text) -> std::optional<std::uint32_t> {
   std::uint32_t value{0};
   const auto result = std::from_chars(text.begin(), text.end(), value);
-  if (result.ec != std::errc{} || result.ptr != text.end() || value == 0) {
+  if (static_cast<int>(result.ec) != 0 || result.ptr != text.end() || value == 0) {
     return std::nullopt;
   }
   return value;

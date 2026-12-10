@@ -238,8 +238,8 @@ constexpr std::string_view end_marker = "<EOF>\n";
   const auto right_text = fields.at(2);
   const auto left_result = std::from_chars(left_text.begin(), left_text.end(), left);
   const auto right_result = std::from_chars(right_text.begin(), right_text.end(), right);
-  if (left_result.ec != std::errc{} || left_result.ptr != left_text.end() ||
-      right_result.ec != std::errc{} || right_result.ptr != right_text.end()) {
+  if (static_cast<int>(left_result.ec) != 0 || left_result.ptr != left_text.end() ||
+      static_cast<int>(right_result.ec) != 0 || right_result.ptr != right_text.end()) {
     return error_response("protocol", "SUMA operands must be integers");
   }
 
@@ -487,7 +487,7 @@ auto handle_command(std::string_view command, const storage::TableCatalog& catal
     if (words.size() == 3) {
       const auto text = words.at(2);
       const auto parsed = std::from_chars(text.begin(), text.end(), limit);
-      if (parsed.ec != std::errc{} || parsed.ptr != text.end() || limit == 0) {
+      if (static_cast<int>(parsed.ec) != 0 || parsed.ptr != text.end() || limit == 0) {
         return error_response("protocol", "DATA limit must be a positive integer");
       }
     } else if (words.size() != 2) {

@@ -363,7 +363,7 @@ class FileRelationFile::Impl {
         const auto suffix = std::string_view{filename}.substr(segment_prefix.size());
         const auto [end, error] = std::from_chars(suffix.begin(), suffix.end(), segment);
         // NOLINTNEXTLINE(bugprone-invalid-enum-default-initialization)
-        if (error != std::errc{} || end != suffix.end()) {
+        if (static_cast<int>(error) != 0 || end != suffix.end()) {
           continue;
         }
       }

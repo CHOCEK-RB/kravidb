@@ -92,7 +92,7 @@ auto main(int argc, char** argv) -> int {
     // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
     const std::string_view text{argv[2]};
     const auto parsed = std::from_chars(text.begin(), text.end(), rows);
-    if (parsed.ec != std::errc{} || parsed.ptr != text.end() || rows == 0) {
+    if (static_cast<int>(parsed.ec) != 0 || parsed.ptr != text.end() || rows == 0) {
       std::cerr << "usage: seed [data-directory] [rows-per-table]\n";
       return 1;
     }
