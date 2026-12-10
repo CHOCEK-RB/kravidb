@@ -23,8 +23,6 @@ catalog.tsv -> Lexer -> Parser LL(1) -> Analizador semántico
             -> Ejecutor sobre páginas en disco -> Servidor TCP -> db_client
 ```
 
-No hay `INSERT`, `UPDATE` ni `DELETE` por SQL. Los datos se generan con `seed` y se leen desde
-archivos de páginas de 8 KiB.
 
 ## Componentes
 
@@ -175,16 +173,3 @@ apps/
 benchmarks/   Index Scan vs Full Scan
 tests/        GoogleTest
 ```
-
-## Limitaciones conocidas
-
-- El servidor ejecuta `SELECT` con **SeqScan**; el B-Tree se usa en `seed` y en el benchmark.
-- El índice no se persiste: se reconstruye al generar los datos.
-- No hay `INSERT`/`UPDATE`/`DELETE`, transacciones, WAL real ni catálogo de sistema.
-- El buffer pool se conserva con `NoopWal` para la demo de la Fase 1.
-
-## Documentación
-
-- `AGENTS.md`: comandos, estilo y reglas de contribución.
-- `docs/`: documentación generada con `xmake docs`.
-- El informe de arquitectura y decisiones vive en el contexto local `.agents/` y no se versiona.
