@@ -3,7 +3,6 @@ import kravidb;
 
 #include <ftxui/component/app.hpp>
 #include <ftxui/component/component.hpp>
-#include <ftxui/component/component_options.hpp>
 #include <ftxui/component/screen_interactive.hpp>
 #include <ftxui/dom/elements.hpp>
 #include <ftxui/dom/table.hpp>
@@ -16,7 +15,8 @@ namespace tui = ftxui;
 constexpr std::size_t rows_prefix = 5;
 constexpr std::uint32_t max_port = 65535;
 constexpr std::uint16_t default_port = 5433;
-constexpr int controls_width = 42;
+constexpr int controls_width = 36;
+constexpr int debug_height = 10;
 
 [[nodiscard]] auto argument(char** argv, int index) -> std::string_view {
   // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
@@ -133,7 +133,20 @@ struct ParsedResponse {
   table.SelectAll().Border(tui::LIGHT);
   table.SelectRow(0).Decorate(tui::bold);
   table.SelectRow(0).Decorate(tui::color(tui::Color::Cyan));
+  table.SelectRow(0).Decorate(tui::bgcolor(tui::Color::Blue));
   return table.Render() | tui::flex;
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+[[nodiscard]] auto field_panel(std::string_view label, std::string_view value, bool active)
+    -> tui::Element {
+  auto title = tui::text(std::string{label} + (active ? "  [activo]" : "  [Tab]")) |
+               (active ? tui::color(tui::Color::Cyan) : tui::color(tui::Color::GrayDark)) |
+               tui::bold;
+  auto content = tui::paragraph(value.empty() ? " " : std::string{value}) |
+                 tui::color(active ? tui::Color::Yellow : tui::Color::White) | tui::frame;
+  auto panel = tui::vbox({title, content}) | tui::borderRounded;
+  return active ? panel | tui::color(tui::Color::Cyan) : panel | tui::color(tui::Color::GrayDark);
 }
 
 }  // namespace
@@ -147,6 +160,7 @@ auto main(int argc, char** argv) -> int {
 
   std::string sql = "SELECT * FROM estudiantes;";
   std::string table_name = "estudiantes";
+  bool sql_active = true;
   std::string status = session.connected() ? "conectado a " + host + ":" + std::to_string(port)
                                            : session.last_error();
   std::string raw;
@@ -177,67 +191,71 @@ auto main(int argc, char** argv) -> int {
     run(command);
   };
 
-  tui::InputOption sql_option;
-  sql_option.placeholder = "SELECT ...;";
-  sql_option.on_enter = execute_sql;
-  auto sql_input = tui::Input(sql, sql_option);
-
-  tui::InputOption table_option;
-  table_option.placeholder = "estudiantes";
-  auto table_input = tui::Input(table_name, table_option);
-
-  auto run_button = tui::Button("Ejecutar", execute_sql);
-  auto help_button = tui::Button("Ayuda", [&] { run("HELP"); });
-  auto tables_button = tui::Button("Tablas", [&] { run("TABLES"); });
-  auto describe_button = tui::Button("Describir", [&] { run("DESCRIBE " + table_name); });
-  auto data_button = tui::Button("Datos", [&] { run("DATA " + table_name + " 20"); });
-  auto ping_button = tui::Button("Ping", [&] { run("PING"); });
-  auto quit_button = tui::Button("Salir", [&] { screen.Exit(); });
-
-  auto buttons =
-      tui::Container::Horizontal({run_button, help_button, tables_button, describe_button,
-                                  data_button, ping_button, quit_button});
-
-  auto raw_panel = tui::Collapsible("Depuración · protocolo crudo",
-                                    tui::Renderer([&] { return tui::paragraph(raw); }), &show_raw);
-  auto state_panel = tui::Collapsible(
-      "Depuración · estado de sesión", tui::Renderer([&] {
-        return tui::vbox({
-            tui::text("host: " + host + ":" + std::to_string(port)),
-            tui::text("conectado: " + std::string{session.connected() ? "si" : "no"}),
-            tui::text("tabla: " + table_name),
-            tui::text("status: " + status),
-        });
-      }),
-      &show_state);
-  auto debug_panels = tui::Container::Vertical({raw_panel, state_panel});
-
-  auto component = tui::Container::Vertical({sql_input, table_input, buttons, debug_panels});
-
-  auto renderer = tui::Renderer(component, [&] {
+  auto renderer = tui::Renderer([&] {
     const auto status_color = parsed.error ? tui::Color::Red : tui::Color::Green;
     auto header = tui::hbox({
-        tui::text("kravidb") | tui::bold | tui::color(tui::Color::Cyan),
-        tui::text("  ·  SELECT en disco"),
+        tui::text(" kravidb ") | tui::bold | tui::color(tui::Color::White) |
+            tui::bgcolor(tui::Color::Blue),
+        tui::text("  SELECT en disco ") | tui::bold | tui::color(tui::Color::Cyan),
         tui::filler(),
-        tui::text(status) | tui::color(status_color),
+        tui::text(status) | tui::bold | tui::color(status_color),
+    });
+
+    auto keys = tui::hbox({
+        tui::text("Enter ejecutar") | tui::color(tui::Color::Green),
+        tui::text("  Tab campo") | tui::color(tui::Color::Yellow),
+        tui::text("  F1 ayuda  F2 tablas  F3 describir  F4 datos  F5 ping") |
+            tui::color(tui::Color::Yellow),
+        tui::text("  F7 crudo  F8 estado  F6 salir") | tui::color(tui::Color::Red),
     });
 
     auto controls = tui::vbox({
-        tui::text("SQL") | tui::bold,
-        sql_input->Render() | tui::border,
-        tui::text("Tabla") | tui::bold,
-        table_input->Render() | tui::border,
-        buttons->Render() | tui::border,
+        tui::text(" CONSULTA ") | tui::bold | tui::color(tui::Color::Magenta),
+        field_panel("SQL", sql, sql_active),
+        field_panel("TABLA", table_name, !sql_active),
+        tui::separator(),
+        tui::text(" Tab: cambia de campo · Enter: ejecuta SQL") | tui::color(tui::Color::GrayDark),
+        tui::text(" F3/F4 usan el campo TABLA") | tui::color(tui::Color::GrayDark),
+    });
+
+    auto debug = tui::vbox({
+        tui::hbox({
+            tui::text(" [F7] protocolo crudo ") |
+                (show_raw ? tui::color(tui::Color::Green) : tui::color(tui::Color::GrayDark)),
+            tui::text(show_raw ? "ON" : "OFF") |
+                (show_raw ? tui::color(tui::Color::Green) : tui::color(tui::Color::GrayDark)),
+        }),
+        show_raw ? (tui::paragraph(raw.empty() ? "(sin respuesta)" : raw) | tui::frame |
+                    tui::size(tui::HEIGHT, tui::LESS_THAN, debug_height) |
+                    tui::color(tui::Color::GrayLight))
+                 : tui::text(""),
+        tui::hbox({
+            tui::text(" [F8] estado de sesión ") |
+                (show_state ? tui::color(tui::Color::Green) : tui::color(tui::Color::GrayDark)),
+            tui::text(show_state ? "ON" : "OFF") |
+                (show_state ? tui::color(tui::Color::Green) : tui::color(tui::Color::GrayDark)),
+        }),
+        show_state
+            ? (tui::vbox({
+                   tui::text("host: " + host + ":" + std::to_string(port)) |
+                       tui::color(tui::Color::BlueLight),
+                   tui::text("conectado: " + std::string{session.connected() ? "si" : "no"}) |
+                       tui::color(tui::Color::BlueLight),
+                   tui::text("tabla: " + table_name) | tui::color(tui::Color::BlueLight),
+                   tui::text("status: " + status) | tui::color(status_color),
+               }) |
+               tui::borderRounded | tui::color(tui::Color::Blue))
+            : tui::text(""),
     });
 
     auto body = tui::hbox({
         controls | tui::size(tui::WIDTH, tui::EQUAL, controls_width),
-        tui::separator(),
+        tui::separator() | tui::color(tui::Color::GrayDark),
         tui::vbox({
+            tui::text(" RESULTADO ") | tui::bold | tui::color(tui::Color::Cyan),
             result_table(parsed) | tui::flex,
             tui::separator(),
-            debug_panels->Render(),
+            debug,
         }) | tui::flex,
     });
 
@@ -245,11 +263,74 @@ auto main(int argc, char** argv) -> int {
                header,
                tui::separator(),
                body | tui::flex,
+               tui::separator(),
+               keys,
            }) |
-           tui::border | tui::flex;
+           tui::borderRounded | tui::color(tui::Color::Cyan) | tui::flex;
   });
 
+  auto handler = [&](tui::Event event) -> bool {
+    if (event == tui::Event::F1) {
+      run("HELP");
+      return true;
+    }
+    if (event == tui::Event::F2) {
+      run("TABLES");
+      return true;
+    }
+    if (event == tui::Event::F3) {
+      run("DESCRIBE " + table_name);
+      return true;
+    }
+    if (event == tui::Event::F4) {
+      run("DATA " + table_name + " 20");
+      return true;
+    }
+    if (event == tui::Event::F5) {
+      run("PING");
+      return true;
+    }
+    if (event == tui::Event::F6) {
+      screen.Exit();
+      return true;
+    }
+    if (event == tui::Event::F7) {
+      show_raw = !show_raw;
+      return true;
+    }
+    if (event == tui::Event::F8) {
+      show_state = !show_state;
+      return true;
+    }
+    if (event == tui::Event::Tab) {
+      sql_active = !sql_active;
+      return true;
+    }
+    if (event == tui::Event::Return) {
+      execute_sql();
+      return true;
+    }
+    if (event == tui::Event::Backspace) {
+      auto& field = sql_active ? sql : table_name;
+      if (!field.empty()) {
+        field.pop_back();
+      }
+      return true;
+    }
+    if (event == tui::Event::Escape) {
+      (sql_active ? sql : table_name).clear();
+      return true;
+    }
+    if (event.is_character()) {
+      (sql_active ? sql : table_name) += event.character();
+      return true;
+    }
+    return false;
+  };
+
+  auto component = tui::CatchEvent(renderer, handler);
+
   run("TABLES");
-  screen.Loop(renderer);
+  screen.Loop(component);
   return 0;
 }
