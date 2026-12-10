@@ -12,6 +12,7 @@ end
 
 add_requires("gtest", { system = false, configs = { main = true } })
 add_requires("benchmark", { system = false })
+add_requires("ftxui 7.0.3")
 
 function kravidb_common()
 	set_languages("c++23")
@@ -80,6 +81,16 @@ kravidb_mode(true)
 set_rundir("$(projectdir)")
 
 add_files("apps/db_server/main.cpp")
+add_deps("kravidb_lib")
+
+target("db_tui")
+set_kind("binary")
+kravidb_common()
+kravidb_mode(true)
+set_rundir("$(projectdir)")
+
+add_files("apps/db_tui/main.cpp")
+add_packages("ftxui", {components = {"screen", "dom", "component"}})
 add_deps("kravidb_lib")
 
 target("db_client")

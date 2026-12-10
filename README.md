@@ -115,7 +115,17 @@ Tipos: `INT`, `FLOAT`, `VARCHAR`, `BOOLEAN`. El archivo de cada tabla es `data/<
 - Errores -> `ERROR|fase|linea:columna|mensaje` con fase `lexical`, `syntax`, `semantic`,
   `execution` o `protocol`.
 
-## Cliente TUI
+## TUI gráfica
+
+`db_tui` es la interfaz FTXUI de pantalla completa: panel de control, entrada SQL, tabla de
+resultados, barra de estado y paneles plegables de depuración con el protocolo crudo y el estado
+de la sesión.
+
+```bash
+xmake run db_tui 127.0.0.1 5433
+```
+
+## Cliente ANSI
 
 `db_client` usa colores ANSI si la salida es una terminal y no existe `NO_COLOR`. El prompt es
 magenta, las tablas tienen cabecera cian, los resultados verdes y los errores rojos. Cada error

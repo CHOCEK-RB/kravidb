@@ -242,6 +242,67 @@ auto print_prompt(bool continuation) -> void {
 
 }  // namespace
 
+ClientSession::ClientSession(std::string host, std::uint16_t port)
+    : host_{std::move(host)}, port_{port} {
+  const auto socket_fd = ::socket(AF_INET, SOCK_STREAM, 0);
+  if (socket_fd < 0) {
+    last_error_ = "cannot create client socket";
+    return;
+  }
+
+  sockaddr_in address{};
+  address.sin_family = AF_INET;
+  address.sin_port = htons(port_);
+  if (::inet_pton(AF_INET, host_.c_str(), &address.sin_addr) != 1) {
+    last_error_ = "invalid host: " + host_;
+    ::close(socket_fd);
+    return;
+  }
+
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+  if (::connect(socket_fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) < 0) {
+    last_error_ = "cannot connect to " + host_ + ':' + std::to_string(port_);
+    ::close(socket_fd);
+    return;
+  }
+  socket_fd_ = socket_fd;
+}
+
+ClientSession::~ClientSession() {
+  close();
+}
+
+auto ClientSession::close() noexcept -> void {
+  if (socket_fd_ >= 0) {
+    ::close(socket_fd_);
+    socket_fd_ = -1;
+  }
+}
+
+auto ClientSession::request(std::string_view command) -> std::expected<std::string, std::string> {
+  if (socket_fd_ < 0) {
+    return std::unexpected{last_error_.empty() ? "not connected" : last_error_};
+  }
+  if (!send_line(socket_fd_, command)) {
+    last_error_ = "connection lost while sending";
+    close();
+    return std::unexpected{last_error_};
+  }
+
+  std::string response;
+  std::string line;
+  while (recv_line(socket_fd_, line)) {
+    response += line;
+    response += '\n';
+    if (line == end_marker) {
+      return response;
+    }
+  }
+  last_error_ = "connection closed by server";
+  close();
+  return std::unexpected{last_error_};
+}
+
 auto run_client(std::string_view host, std::uint16_t port) -> int {
   const auto socket_fd = ::socket(AF_INET, SOCK_STREAM, 0);
   if (socket_fd < 0) {
