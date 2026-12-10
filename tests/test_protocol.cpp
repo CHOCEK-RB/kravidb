@@ -115,3 +115,31 @@ TEST(NetworkProtocol, ReportsEmptyAndInvalidCommands) {
   EXPECT_TRUE(handle_command("SELECT nope FROM estudiantes;", fixture.catalog, fixture.executor)
                   .starts_with("ERROR|semantic|"));
 }
+
+TEST(NetworkProtocol, FormatsTypedSelectAstTree) {
+  ProtocolFixture fixture;
+  const auto response = handle_command(
+      "AST SELECT id, nombre FROM estudiantes WHERE promedio >= 3.5 AND activo = TRUE;",
+      fixture.catalog, fixture.executor);
+  const std::string expected =
+      "OK|AST\n"
+      "SelectStmt estudiantes (oid=1)\n"
+      "├─ Targets\n"
+      "│  ├─ id : bigint (#1)\n"
+      "│  └─ nombre : varchar (#2)\n"
+      "└─ Where : boolean\n"
+      "   └─ AND : boolean\n"
+      "      ├─ >= : boolean\n"
+      "      │  ├─ promedio : float (#4)\n"
+      "      │  └─ 3.5 : float\n"
+      "      └─ = : boolean\n"
+      "         ├─ activo : boolean (#5)\n"
+      "         └─ TRUE : boolean\n"
+      "<EOF>\n";
+  EXPECT_EQ(response, expected);
+
+  EXPECT_TRUE(
+      handle_command("AST", fixture.catalog, fixture.executor).starts_with("ERROR|protocol|"));
+  EXPECT_TRUE(handle_command("AST SELECT nope FROM estudiantes;", fixture.catalog, fixture.executor)
+                  .starts_with("ERROR|semantic|"));
+}

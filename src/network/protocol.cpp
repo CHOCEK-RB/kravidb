@@ -155,6 +155,7 @@ constexpr std::string_view end_marker = "<EOF>\n";
          "TABLES                       lista las tablas del catalogo\n"
          "DESCRIBE <tabla>             columnas, tipos y PK\n"
          "DATA <tabla> [n]             primeras n filas (10 por defecto)\n"
+         "AST <SELECT ...;>            arbol de sintaxis tipado de un SELECT\n"
          "SUMA|a|b                     suma dos enteros\n"
          "SELECT ...;                  consulta SQL\n"
          "SALIR                        cierra la sesion\n"
@@ -245,6 +246,181 @@ constexpr std::string_view end_marker = "<EOF>\n";
   return std::format("OK|{}\n{}", left + right, end_marker);
 }
 
+[[nodiscard]] auto ast_type_name(storage::ColumnType type) -> std::string_view {
+  switch (type) {
+    case storage::ColumnType::Int:
+      return "bigint";
+    case storage::ColumnType::Float:
+      return "float";
+    case storage::ColumnType::Varchar:
+      return "varchar";
+    case storage::ColumnType::Boolean:
+      return "boolean";
+  }
+  return "?";
+}
+
+[[nodiscard]] auto ast_binary_op_name(sql::BinaryOp operation) -> std::string_view {
+  switch (operation) {
+    case sql::BinaryOp::eq:
+      return "=";
+    case sql::BinaryOp::ne:
+      return "!=";
+    case sql::BinaryOp::lt:
+      return "<";
+    case sql::BinaryOp::le:
+      return "<=";
+    case sql::BinaryOp::gt:
+      return ">";
+    case sql::BinaryOp::ge:
+      return ">=";
+    case sql::BinaryOp::and_:
+      return "AND";
+    case sql::BinaryOp::or_:
+      return "OR";
+    case sql::BinaryOp::is_null:
+      return "IS NULL";
+    case sql::BinaryOp::is_not_null:
+      return "IS NOT NULL";
+  }
+  return "?";
+}
+
+[[nodiscard]] auto format_decimal(storage::Decimal value) -> std::string {
+  if (value.scale == 0) {
+    return std::to_string(value.unscaled);
+  }
+  const bool negative = value.unscaled < 0;
+  const std::uint64_t magnitude = negative ? (0ULL - static_cast<std::uint64_t>(value.unscaled))
+                                           : static_cast<std::uint64_t>(value.unscaled);
+  std::string digits = std::to_string(magnitude);
+  const auto scale = static_cast<std::size_t>(value.scale);
+  if (digits.size() <= scale) {
+    digits.insert(0, (scale - digits.size()) + 1, '0');
+  }
+  digits.insert(digits.size() - scale, 1, '.');
+  return negative ? "-" + digits : digits;
+}
+
+[[nodiscard]] auto format_ast_literal(const storage::Field& value) -> std::string {
+  if (const auto* integer = std::get_if<std::int64_t>(&value)) {
+    return std::format("{} : bigint", *integer);
+  }
+  if (const auto* decimal = std::get_if<storage::Decimal>(&value)) {
+    return std::format("{} : decimal", format_decimal(*decimal));
+  }
+  if (const auto* number = std::get_if<double>(&value)) {
+    return std::format("{} : float", *number);
+  }
+  if (const auto* text = std::get_if<std::string>(&value)) {
+    return std::format("'{}' : varchar", escape(*text));
+  }
+  if (const auto* boolean = std::get_if<bool>(&value)) {
+    return std::format("{} : boolean", *boolean ? "TRUE" : "FALSE");
+  }
+  return "NULL";
+}
+
+[[nodiscard]] auto format_ast_node_label(const sql::SelectExpr& expr,
+                                         const storage::TableMeta& table) -> std::string {
+  if (expr.kind == sql::SelectExprKind::column) {
+    const std::string_view name = expr.ordinal < table.columns.size()
+                                      ? std::string_view{table.columns.at(expr.ordinal).name}
+                                      : std::string_view{"?"};
+    return std::format("{} : {} (#{})", name, ast_type_name(expr.type), expr.ordinal + 1);
+  }
+  if (expr.kind == sql::SelectExprKind::literal) {
+    return format_ast_literal(expr.literal);
+  }
+  return std::format("{} : {}", ast_binary_op_name(expr.op), ast_type_name(expr.type));
+}
+
+auto append_ast_expr(const sql::SelectExpr& root, const storage::TableMeta& table,
+                     std::string_view root_prefix, std::string& out) -> void {
+  struct Frame {
+    const sql::SelectExpr* expr;
+    std::string prefix;
+    bool is_last;
+  };
+
+  std::vector<Frame> stack;
+  stack.push_back(Frame{.expr = &root, .prefix = std::string{root_prefix}, .is_last = true});
+
+  while (!stack.empty()) {
+    const Frame current = stack.back();
+    stack.pop_back();
+    if (current.expr == nullptr) {
+      continue;
+    }
+    out += current.prefix;
+    out += current.is_last ? "└─ " : "├─ ";
+    out += format_ast_node_label(*current.expr, table);
+    out += '\n';
+
+    if (current.expr->kind == sql::SelectExprKind::binary) {
+      const std::string child_prefix = current.prefix + (current.is_last ? "   " : "│  ");
+      if (current.expr->right != nullptr) {
+        stack.push_back(
+            Frame{.expr = current.expr->right.get(), .prefix = child_prefix, .is_last = true});
+      }
+      if (current.expr->left != nullptr) {
+        stack.push_back(Frame{
+            .expr = current.expr->left.get(),
+            .prefix = child_prefix,
+            .is_last = current.expr->right == nullptr,
+        });
+      }
+    }
+  }
+}
+
+[[nodiscard]] auto format_select_ast(const sql::SelectPlan& plan) -> std::string {
+  if (plan.table == nullptr) {
+    return "SelectStmt <unknown>\n";
+  }
+  const auto& table = *plan.table;
+  std::string out = std::format("SelectStmt {} (oid={})\n", table.name, table.relation);
+  const bool has_where = plan.where != nullptr;
+  out += has_where ? "├─ Targets\n" : "└─ Targets\n";
+
+  const std::string_view target_prefix = has_where ? "│  " : "   ";
+  for (std::size_t index = 0; index < plan.targets.size(); ++index) {
+    const auto& target = plan.targets.at(index);
+    const bool is_last = (index + 1 == plan.targets.size());
+    out += target_prefix;
+    out += is_last ? "└─ " : "├─ ";
+    out +=
+        std::format("{} : {} (#{})\n", target.name, ast_type_name(target.type), target.ordinal + 1);
+  }
+
+  if (has_where) {
+    out += std::format("└─ Where : {}\n", ast_type_name(plan.where->type));
+    append_ast_expr(*plan.where, table, "   ", out);
+  }
+  return out;
+}
+
+[[nodiscard]] auto handle_ast(std::string_view query, const storage::TableCatalog& catalog)
+    -> std::string {
+  const auto sql_text = trim(query);
+  if (sql_text.empty()) {
+    return error_response("protocol", "AST expects a SELECT query");
+  }
+  const auto tokens = sql::tokenize(sql_text);
+  if (!tokens) {
+    return error_response("lexical", tokens.error().message, tokens.error().position);
+  }
+  const auto statement = sql::parse_select_ll1(*tokens);
+  if (!statement) {
+    return error_response("syntax", statement.error().message, statement.error().position);
+  }
+  const auto plan = sql::analyze_select(*statement, catalog);
+  if (!plan) {
+    return error_response("semantic", plan.error().message, plan.error().position);
+  }
+  return std::format("OK|AST\n{}{}", format_select_ast(*plan), end_marker);
+}
+
 }  // namespace
 
 auto format_value(const storage::Field& value) -> std::string {
@@ -299,6 +475,10 @@ auto handle_command(std::string_view command, const storage::TableCatalog& catal
       return error_response("protocol", "DESCRIBE expects one table name");
     }
     return handle_describe(catalog, words.at(1));
+  }
+  if (!words.empty() && word_is(words.front(), "AST")) {
+    constexpr std::size_t ast_prefix_len = 3;
+    return handle_ast(line.substr(ast_prefix_len), catalog);
   }
   if (!words.empty() && word_is(words.front(), "DATA")) {
     constexpr std::size_t default_limit = 10;
