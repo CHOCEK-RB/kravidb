@@ -45,6 +45,17 @@ enum class Keyword : std::uint8_t {
   null,
   true_,
   false_,
+  create,
+  table,
+  primary,
+  key,
+  insert,
+  into,
+  values,
+  delete_,
+  begin,
+  commit,
+  rollback,
 };
 
 /// \brief One token with owned text and a 1-based byte position.

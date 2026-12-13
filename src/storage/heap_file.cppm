@@ -27,6 +27,15 @@ class HeapFile {
   /// \return Locator of the new tuple.
   auto append(const Tuple& tuple) -> RowID;
 
+  /// \brief Appends an MVCC tuple and stamps `pd_lsn` when `lsn != invalid_lsn`.
+  auto append_mvcc(const Tuple& tuple, LSN lsn = invalid_lsn) -> RowID;
+
+  /// \brief Marks the tuple at `row_id` deleted by `xmax` (MVCC in-place patch or dead flag).
+  auto set_xmax(RowID row_id, std::uint32_t xmax, LSN lsn = invalid_lsn) -> bool;
+
+  /// \brief Reads every normal tuple from one page (used by the Volcano `SeqScanOperator`).
+  [[nodiscard]] auto read_page_rows(BlockNumber block) -> std::vector<std::pair<RowID, Tuple>>;
+
   /// \brief Reads the tuple at `row_id`.
   /// \return The tuple, or `std::nullopt` for an invalid or empty slot.
   [[nodiscard]] auto read(RowID row_id) -> std::optional<Tuple>;
@@ -43,7 +52,8 @@ class HeapFile {
 
   private:
   [[nodiscard]] auto tag_for(BlockNumber block) const -> BufferTag;
-  [[nodiscard]] auto append_at(BlockNumber block, std::span<const std::byte> bytes)
+  [[nodiscard]] auto append_bytes(std::span<const std::byte> bytes, LSN lsn) -> RowID;
+  [[nodiscard]] auto append_at(BlockNumber block, std::span<const std::byte> bytes, LSN lsn)
       -> std::optional<SlotID>;
 
   // NOLINTBEGIN(cppcoreguidelines-avoid-const-or-ref-data-members)

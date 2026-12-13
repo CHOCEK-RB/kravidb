@@ -32,7 +32,7 @@ auto main(int argc, char** argv) -> int {
     return 1;
   }
 
-  const auto catalog = kravidb::storage::TableCatalog::load(data_directory / "catalog.tsv");
+  auto catalog = kravidb::storage::TableCatalog::load(data_directory / "catalog.tsv");
   if (!catalog) {
     std::cerr << "catalog: " << catalog.error() << '\n';
     return 1;
@@ -44,10 +44,34 @@ auto main(int argc, char** argv) -> int {
                                          kravidb::storage::Fork::main));
   }
 
-  kravidb::storage::NoopWal wal;
+  kravidb::storage::FileWal wal{data_directory / "wal.log"};
   kravidb::storage::ClockSweepBufferPool pool{buffer_frames, source, wal};
+  kravidb::storage::TransactionManager tx_manager;
+  const auto recovery = kravidb::storage::recover_from_wal(wal, tx_manager, pool, source);
+  if (recovery.records_scanned > 0) {
+    std::cout << std::format(
+        "WAL recovery: scanned={} committed={} aborted={} redone_inserts={} redone_deletes={}\n",
+        recovery.records_scanned, recovery.committed_txs, recovery.aborted_txs,
+        recovery.redone_inserts, recovery.redone_deletes);
+  }
+
+  kravidb::execution::IndexManager indexes;
+  indexes.bind_directory(data_directory);
+  const bool wal_mutated_state =
+      recovery.aborted_txs > 0 || recovery.redone_inserts > 0 || recovery.redone_deletes > 0;
+  const auto index_stats =
+      indexes.load_or_rebuild_all(*catalog, pool, source, tx_manager, wal_mutated_state);
+  std::cout << std::format("B+Tree indexes: loaded_from_disk={} rebuilt_from_heap={}\n",
+                           index_stats.loaded_from_disk, index_stats.rebuilt_from_heap);
+
+  const kravidb::execution::ExecutionContext context{
+      .catalog = &*catalog,
+      .indexes = &indexes,
+      .tx_manager = &tx_manager,
+      .wal = &wal,
+  };
   kravidb::network::Server server{
-      *catalog, pool, source, {.bind_address = "127.0.0.1", .port = port}};
+      *catalog, pool, source, context, {.bind_address = "127.0.0.1", .port = port}};
   server.run();
   return 0;
 }

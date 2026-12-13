@@ -1,0 +1,83 @@
+============================================================
+CASOS VÁLIDOS
+============================================================
+
+[01] SELECT mínimo
+SQL:
+SELECT 1;
+
+[02] Columnas y tabla
+SQL:
+SELECT id, name FROM users;
+
+[03] Operadores compuestos y string
+SQL:
+SELECT * FROM users WHERE id >= 10 AND name <> 'ada';
+
+[04] Literales numéricos y string con comilla escapada
+SQL:
+SELECT -42, 3.14, 'it''s' FROM t;
+
+[05] IS NULL
+SQL:
+SELECT a FROM t WHERE b IS NULL;
+
+[06] Sin punto y coma: EOF se agrega igual
+SQL:
+SELECT 1
+
+[07] Espacios y saltos de línea
+SQL:
+SELECT
+    id
+FROM
+    users
+WHERE id <= 5;
+
+[08] String UTF-8
+SQL:
+SELECT 'ñandú' FROM t;
+
+[09] Palabras reservadas sin distinguir mayúsculas
+SQL:
+SeLeCt Id FrOm Users;
+
+============================================================
+CASOS CON ERROR
+============================================================
+
+[E01] Carácter inválido
+SQL:
+SELECT # FROM users;
+
+[E02] Signo de exclamación solo
+SQL:
+SELECT !value FROM t;
+
+[E03] Comentario de línea no soportado
+SQL:
+SELECT * FROM users -- comentario
+
+[E04] Comentario de bloque no soportado
+SQL:
+SELECT * FROM users /* comentario */;
+
+[E05] Punto decimal sin dígito
+SQL:
+SELECT 1. FROM t;
+
+[E06] Texto después de un número
+SQL:
+SELECT 12abc FROM t;
+
+[E07] Número con dos puntos decimales
+SQL:
+SELECT 1.2.3 FROM t;
+
+[E08] String sin cerrar
+SQL:
+SELECT 'sin cerrar FROM t;
+
+[E09] Identificador de 64 bytes
+SQL:
+SELECT aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa FROM t;

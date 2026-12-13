@@ -942,6 +942,28 @@ struct KeyCap {
       return "TRUE";
     case Keyword::false_:
       return "FALSE";
+    case Keyword::create:
+      return "CREATE";
+    case Keyword::table:
+      return "TABLE";
+    case Keyword::primary:
+      return "PRIMARY";
+    case Keyword::key:
+      return "KEY";
+    case Keyword::insert:
+      return "INSERT";
+    case Keyword::into:
+      return "INTO";
+    case Keyword::values:
+      return "VALUES";
+    case Keyword::delete_:
+      return "DELETE";
+    case Keyword::begin:
+      return "BEGIN";
+    case Keyword::commit:
+      return "COMMIT";
+    case Keyword::rollback:
+      return "ROLLBACK";
     case Keyword::none:
       return "?";
   }

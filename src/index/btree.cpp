@@ -229,4 +229,38 @@ auto BTree::create_node(bool leaf) -> BTreeNode* {
   return pool_.back().get();
 }
 
+auto BTree::remove(Key /*key*/) -> bool {
+  return false;
+}
+
+auto BTree::range_search(Key low, Key high) const -> std::vector<std::pair<Key, RowID>> {
+  std::vector<std::pair<Key, RowID>> results;
+  if (root_ == nullptr || low > high) {
+    return results;
+  }
+  const auto walk = [&](const auto& self, const BTreeNode* node) -> void {
+    if (node == nullptr) {
+      return;
+    }
+    const auto& keys = node->keys();
+    const auto& row_ids = node->row_ids();
+    for (std::size_t idx = 0; idx < keys.size(); ++idx) {
+      if (!node->is_leaf() && keys.at(idx) >= low) {
+        self(self, node->children().at(idx));
+      }
+      if (keys.at(idx) >= low && keys.at(idx) <= high) {
+        results.emplace_back(keys.at(idx), row_ids.at(idx));
+      }
+      if (keys.at(idx) > high) {
+        return;
+      }
+    }
+    if (!node->is_leaf()) {
+      self(self, node->children().at(keys.size()));
+    }
+  };
+  walk(walk, root_);
+  return results;
+}
+
 }  // namespace kravidb::index

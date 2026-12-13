@@ -72,6 +72,7 @@ class MemoryPageSource final : public PageSource {
     auto operator<=>(const Key&) const = default;
   };
 
+  mutable std::mutex mutex_;
   std::map<Key, std::vector<std::byte>> pages_;
   std::map<std::pair<RelFileNode, Fork>, BlockNumber> sizes_;
 };
@@ -130,11 +131,13 @@ class DirectoryPageSource final : public PageSource {
   [[nodiscard]] auto file_for(const RelFileNode& rel) const -> FileRelationFile&;
 
   std::filesystem::path root_;
+  mutable std::mutex mutex_;
   mutable std::map<RelFileNode, std::unique_ptr<FileRelationFile>> files_;
 };
 
 inline auto MemoryPageSource::read(const RelFileNode& rel, Fork fork, BlockNumber block,
                                    std::span<std::byte, physical_page_size> out) -> void {
+  const std::scoped_lock lock{mutex_};
   const auto size = sizes_.find(std::pair{rel, fork});
   if (size == sizes_.end() || block >= size->second) {
     std::ranges::fill(out, std::byte{0});
@@ -150,6 +153,7 @@ inline auto MemoryPageSource::read(const RelFileNode& rel, Fork fork, BlockNumbe
 
 inline auto MemoryPageSource::write(const RelFileNode& rel, Fork fork, BlockNumber block,
                                     std::span<const std::byte, physical_page_size> input) -> void {
+  const std::scoped_lock lock{mutex_};
   if (block == std::numeric_limits<BlockNumber>::max()) {
     throw std::length_error{"MemoryPageSource: block number overflows"};
   }
@@ -164,6 +168,7 @@ inline auto MemoryPageSource::write(const RelFileNode& rel, Fork fork, BlockNumb
 
 inline auto MemoryPageSource::extend(const RelFileNode& rel, Fork fork, BlockNumber blocks)
     -> void {
+  const std::scoped_lock lock{mutex_};
   auto& size = sizes_.try_emplace(std::pair{rel, fork}, BlockNumber{0}).first->second;
   const auto target = static_cast<std::uint64_t>(size) + blocks;
   if (target > std::numeric_limits<BlockNumber>::max()) {
@@ -174,6 +179,7 @@ inline auto MemoryPageSource::extend(const RelFileNode& rel, Fork fork, BlockNum
 
 inline auto MemoryPageSource::truncate(const RelFileNode& rel, Fork fork, BlockNumber blocks)
     -> void {
+  const std::scoped_lock lock{mutex_};
   sizes_.try_emplace(std::pair{rel, fork}, BlockNumber{0}).first->second = blocks;
   for (auto page = pages_.begin(); page != pages_.end();) {
     if (page->first.rel == rel && page->first.fork == fork && page->first.block >= blocks) {
@@ -185,6 +191,7 @@ inline auto MemoryPageSource::truncate(const RelFileNode& rel, Fork fork, BlockN
 }
 
 inline auto MemoryPageSource::block_count(const RelFileNode& rel, Fork fork) const -> BlockNumber {
+  const std::scoped_lock lock{mutex_};
   const auto size = sizes_.find(std::pair{rel, fork});
   return size == sizes_.end() ? 0 : size->second;
 }
@@ -200,30 +207,36 @@ inline auto DirectoryPageSource::file_for(const RelFileNode& rel) const -> FileR
 
 inline auto DirectoryPageSource::read(const RelFileNode& rel, Fork fork, BlockNumber block,
                                       std::span<std::byte, physical_page_size> out) -> void {
+  const std::scoped_lock lock{mutex_};
   file_for(rel).read(fork, block, out);
 }
 
 inline auto DirectoryPageSource::write(const RelFileNode& rel, Fork fork, BlockNumber block,
                                        std::span<const std::byte, physical_page_size> input)
     -> void {
+  const std::scoped_lock lock{mutex_};
   file_for(rel).write(fork, block, input);
 }
 
 inline auto DirectoryPageSource::extend(const RelFileNode& rel, Fork fork, BlockNumber blocks)
     -> void {
+  const std::scoped_lock lock{mutex_};
   file_for(rel).extend(fork, blocks);
 }
 
 inline auto DirectoryPageSource::truncate(const RelFileNode& rel, Fork fork, BlockNumber blocks)
     -> void {
+  const std::scoped_lock lock{mutex_};
   file_for(rel).truncate(fork, blocks);
 }
 
 inline auto DirectoryPageSource::fsync(const RelFileNode& rel, Fork fork) -> void {
+  const std::scoped_lock lock{mutex_};
   file_for(rel).fsync(fork);
 }
 
 inline auto DirectoryPageSource::fsync_all() -> void {
+  const std::scoped_lock lock{mutex_};
   for (auto& [rel, file] : files_) {
     static_cast<void>(rel);
     if (file != nullptr) {
@@ -234,6 +247,7 @@ inline auto DirectoryPageSource::fsync_all() -> void {
 
 inline auto DirectoryPageSource::block_count(const RelFileNode& rel, Fork fork) const
     -> BlockNumber {
+  const std::scoped_lock lock{mutex_};
   return file_for(rel).block_count(fork);
 }
 

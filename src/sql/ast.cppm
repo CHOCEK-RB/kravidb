@@ -85,6 +85,48 @@ struct SelectStmt {
   std::unique_ptr<Expr> where;
 };
 
+/// \brief One column definition inside `CREATE TABLE`.
+struct CreateColumnDef {
+  Identifier name;
+  Identifier type_name;
+  bool primary_key{false};
+};
+
+/// \brief One `CREATE TABLE` statement.
+struct CreateTableStmt {
+  Identifier table;
+  std::vector<CreateColumnDef> columns;
+};
+
+/// \brief One `INSERT INTO ... VALUES ...` statement (single or multi-row).
+struct InsertStmt {
+  Identifier table;
+  std::vector<Identifier> columns;  // empty = positional match against table schema
+  std::vector<std::vector<Literal>> rows;
+};
+
+/// \brief One `DELETE FROM ... [WHERE ...]` statement.
+struct DeleteStmt {
+  Identifier table;
+  std::unique_ptr<Expr> where;
+};
+
+/// \brief Transaction control statement kind.
+enum class TxStmtKind : std::uint8_t {
+  begin,
+  commit,
+  rollback,
+};
+
+/// \brief Transaction control statement (`BEGIN`, `COMMIT`, `ROLLBACK`).
+struct TxStmt {
+  TxStmtKind kind{TxStmtKind::begin};
+  SourcePosition position;
+};
+
+/// \brief Any parsed SQL statement supported by kravidb.
+using Statement = std::variant<SelectStmt, CreateTableStmt, InsertStmt, DeleteStmt, TxStmt>;
+
 BinaryExpr::BinaryExpr(BinaryOp operation, SourcePosition position, std::unique_ptr<Expr> left,
                        std::unique_ptr<Expr> right)
     : op{operation}, position{position}, left{std::move(left)}, right{std::move(right)} {

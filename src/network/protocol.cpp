@@ -1,10 +1,13 @@
 module network.protocol;
 
 import std;
+import sql.ast;
 import sql.error;
 import sql.lexer;
 import sql.select_analyzer;
 import sql.select_ll1;
+import sql.statement_parser;
+import storage.file_wal;
 
 namespace kravidb::network {
 
@@ -444,6 +447,13 @@ auto format_value(const storage::Field& value) -> std::string {
 
 auto handle_command(std::string_view command, const storage::TableCatalog& catalog,
                     execution::Executor& executor) -> std::string {
+  std::optional<storage::TxID> ephemeral_xid;
+  return handle_command(command, catalog, executor, ephemeral_xid);
+}
+
+auto handle_command(std::string_view command, const storage::TableCatalog& catalog,
+                    execution::Executor& executor, std::optional<storage::TxID>& active_xid)
+    -> std::string {
   const auto line = trim(command);
   if (line.empty()) {
     return error_response("protocol", "empty command");
@@ -507,19 +517,89 @@ auto handle_command(std::string_view command, const storage::TableCatalog& catal
   if (!tokens) {
     return error_response("lexical", tokens.error().message, tokens.error().position);
   }
-  const auto statement = sql::parse_select_ll1(*tokens);
-  if (!statement) {
-    return error_response("syntax", statement.error().message, statement.error().position);
+  auto parsed = sql::parse_statement(*tokens);
+  if (!parsed) {
+    return error_response("syntax", parsed.error().message, parsed.error().position);
   }
-  const auto plan = sql::analyze_select(*statement, catalog);
-  if (!plan) {
-    return error_response("semantic", plan.error().message, plan.error().position);
+
+  if (auto* select = std::get_if<sql::SelectStmt>(&*parsed)) {
+    const auto plan = sql::analyze_select(*select, catalog);
+    if (!plan) {
+      return error_response("semantic", plan.error().message, plan.error().position);
+    }
+    const auto result = executor.execute(*plan, active_xid);
+    if (!result) {
+      return error_response("execution", result.error().message);
+    }
+    return format_result(*result);
   }
-  const auto result = executor.execute(*plan);
-  if (!result) {
-    return error_response("execution", result.error().message);
+
+  if (const auto* create_stmt = std::get_if<sql::CreateTableStmt>(&*parsed)) {
+    const auto created = executor.execute_create_table(*create_stmt);
+    if (!created) {
+      return error_response("execution", created.error().message);
+    }
+    return std::format("OK|CREATE TABLE {}\n{}", *created, end_marker);
   }
-  return format_result(*result);
+
+  if (const auto* insert_stmt = std::get_if<sql::InsertStmt>(&*parsed)) {
+    const auto inserted = executor.execute_insert(*insert_stmt, active_xid);
+    if (!inserted) {
+      return error_response("execution", inserted.error().message);
+    }
+    return std::format("OK|INSERT {}\n{}", *inserted, end_marker);
+  }
+
+  if (auto* delete_stmt = std::get_if<sql::DeleteStmt>(&*parsed)) {
+    const auto deleted = executor.execute_delete(*delete_stmt, active_xid);
+    if (!deleted) {
+      return error_response("execution", deleted.error().message);
+    }
+    return std::format("OK|DELETE {}\n{}", *deleted, end_marker);
+  }
+
+  if (const auto* tx_stmt = std::get_if<sql::TxStmt>(&*parsed)) {
+    const auto& ctx = executor.context();
+    if (ctx.tx_manager == nullptr) {
+      return error_response("execution", "transaction manager is not enabled");
+    }
+    if (tx_stmt->kind == sql::TxStmtKind::begin) {
+      if (active_xid.has_value()) {
+        return error_response("execution", "transaction already active");
+      }
+      active_xid = ctx.tx_manager->begin();
+      return std::format("OK|BEGIN {}\n{}", *active_xid, end_marker);
+    }
+    if (tx_stmt->kind == sql::TxStmtKind::commit) {
+      if (!active_xid.has_value()) {
+        return error_response("execution", "no active transaction to commit");
+      }
+      const auto xid = *active_xid;
+      if (ctx.wal != nullptr) {
+        const auto lsn = ctx.wal->insert(storage::make_tx_commit_record(xid));
+        ctx.wal->flush(lsn);
+      }
+      ctx.tx_manager->commit(xid);
+      if (ctx.indexes != nullptr) {
+        ctx.indexes->persist_all();
+      }
+      active_xid.reset();
+      return std::format("OK|COMMIT {}\n{}", xid, end_marker);
+    }
+    if (!active_xid.has_value()) {
+      return error_response("execution", "no active transaction to rollback");
+    }
+    const auto xid = *active_xid;
+    if (ctx.wal != nullptr) {
+      const auto lsn = ctx.wal->insert(storage::make_tx_abort_record(xid));
+      ctx.wal->flush(lsn);
+    }
+    ctx.tx_manager->abort(xid);
+    active_xid.reset();
+    return std::format("OK|ROLLBACK {}\n{}", xid, end_marker);
+  }
+
+  return error_response("syntax", "unsupported SQL statement");
 }
 
 }  // namespace kravidb::network

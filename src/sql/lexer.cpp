@@ -8,18 +8,15 @@ namespace {
 
 constexpr std::size_t max_identifier_bytes = 63;
 
-constexpr std::array<std::pair<std::string_view, Keyword>, 10> keyword_table{
+constexpr std::array<std::pair<std::string_view, Keyword>, 21> keyword_table{
     {
-        {"select", Keyword::select},
-        {"from", Keyword::from},
-        {"where", Keyword::where},
-        {"and", Keyword::and_},
-        {"or", Keyword::or_},
-        {"is", Keyword::is},
-        {"not", Keyword::not_},
-        {"null", Keyword::null},
-        {"true", Keyword::true_},
-        {"false", Keyword::false_},
+        {"select", Keyword::select},   {"from", Keyword::from},     {"where", Keyword::where},
+        {"and", Keyword::and_},        {"or", Keyword::or_},        {"is", Keyword::is},
+        {"not", Keyword::not_},        {"null", Keyword::null},     {"true", Keyword::true_},
+        {"false", Keyword::false_},    {"create", Keyword::create}, {"table", Keyword::table},
+        {"primary", Keyword::primary}, {"key", Keyword::key},       {"insert", Keyword::insert},
+        {"into", Keyword::into},       {"values", Keyword::values}, {"delete", Keyword::delete_},
+        {"begin", Keyword::begin},     {"commit", Keyword::commit}, {"rollback", Keyword::rollback},
     },
 };
 

@@ -18,6 +18,9 @@ export import index.index;
 /// \brief B-tree implementation (`BTree`).
 export import index.btree;
 
+/// \brief B+tree implementation (`BPlusTree`, `BPlusTreeNode`).
+export import index.bplus_tree;
+
 /// \brief Relation file contract (`RelationFile`).
 export import storage.relation_file;
 
@@ -42,6 +45,12 @@ export import storage.buffer_pool;
 /// \brief WAL contract and no-op adapter (`Wal`, `NoopWal`).
 export import storage.wal;
 
+/// \brief Transaction manager and MVCC snapshots (`TransactionManager`, `Snapshot`).
+export import storage.transaction;
+
+/// \brief Durable disk-backed WAL and recovery (`FileWal`, `recover_from_wal`).
+export import storage.file_wal;
+
 /// \brief SQL source position (`SourcePosition`).
 export import sql.source;
 
@@ -57,13 +66,23 @@ export import sql.lexer;
 /// \brief SELECT LL(1) parser with SDT (`parse_select_ll1`, `validate_select`).
 export import sql.select_ll1;
 
+/// \brief Unified SQL statement parser (`parse_statement`).
+export import sql.statement_parser;
+
 /// \brief Typed SELECT plan for the minimal catalog (`SelectPlan`, `SelectExpr`).
 export import sql.select_query;
 
 /// \brief Semantic analysis of SELECT against the minimal catalog (`analyze_select`).
 export import sql.select_analyzer;
 
-/// \brief Disk executor for typed SELECT plans (`Executor`, `ResultSet`).
+/// \brief Per-table B+tree index registry (`IndexManager`).
+export import execution.index_manager;
+
+/// \brief Volcano pull-based iterator operators (`Operator`, `SeqScanOperator`,
+/// `IndexScanOperator`).
+export import execution.volcano;
+
+/// \brief Disk executor for typed SQL plans (`Executor`, `ResultSet`).
 export import execution.executor;
 
 /// \brief Text protocol shared by the server and the client (`handle_command`).

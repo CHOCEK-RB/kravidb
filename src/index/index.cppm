@@ -69,6 +69,18 @@ class Index {
   /// \return The associated `RowID`, or `std::nullopt` if the key does not exist.
   [[nodiscard]] virtual auto search(Key key) const -> std::optional<RowID> = 0;
 
+  /// \brief Removes one entry matching `key` from the index.
+  /// \param key Key to remove.
+  /// \return `true` if an entry was removed, `false` if `key` was not present.
+  virtual auto remove(Key key) -> bool = 0;
+
+  /// \brief Returns all `(key, row_id)` pairs in the inclusive range `[low, high]`.
+  /// \param low Lower bound (inclusive).
+  /// \param high Upper bound (inclusive).
+  /// \return Matching entries ordered by key.
+  [[nodiscard]] virtual auto range_search(Key low, Key high) const
+      -> std::vector<std::pair<Key, RowID>> = 0;
+
   /// \brief Indicates whether the index contains no entries.
   [[nodiscard]] virtual auto empty() const noexcept -> bool = 0;
 

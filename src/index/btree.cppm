@@ -126,6 +126,13 @@ class BTree final : public Index {
   /// \return The associated `RowID`, or `std::nullopt` if the key does not exist.
   [[nodiscard]] auto search(Key key) const -> std::optional<RowID> override;
 
+  /// \brief Removes a key (unsupported in the legacy B-tree; use `BPlusTree`).
+  auto remove(Key key) -> bool override;
+
+  /// \brief Returns all entries in `[low, high]` in key order.
+  [[nodiscard]] auto range_search(Key low, Key high) const
+      -> std::vector<std::pair<Key, RowID>> override;
+
   /// \brief Minimum degree `t` of the tree.
   [[nodiscard]] auto min_degree() const noexcept -> int { return degree_; }
 

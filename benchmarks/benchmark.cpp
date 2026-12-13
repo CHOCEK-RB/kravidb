@@ -14,7 +14,7 @@ import kravidb;
 
 namespace {
 
-using kravidb::index::BTree;
+using kravidb::index::BPlusTree;
 using kravidb::index::Key;
 using kravidb::storage::ClockSweepBufferPool;
 using kravidb::storage::Field;
@@ -56,7 +56,7 @@ struct Dataset {
   NoopWal wal;
   ClockSweepBufferPool pool{buffer_frames, source, wal};
   HeapFile heap{pool, source, RelFileNode{.tablespace = 1, .database = 1, .relation = relation_id}};
-  BTree index;
+  BPlusTree index;
   std::vector<Key> queries;
 };
 

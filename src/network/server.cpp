@@ -12,6 +12,7 @@ module network.server;
 
 import std;
 import network.protocol;
+import storage.file_wal;
 
 namespace kravidb::network {
 
@@ -55,9 +56,14 @@ constexpr int receive_buffer_size = 4096;
 
 }  // namespace
 
-Server::Server(const storage::TableCatalog& catalog, storage::BufferPool& pool,
-               storage::PageSource& source, ServerConfig config)
-    : catalog_{catalog}, pool_{pool}, source_{source}, config_{std::move(config)} {}
+Server::Server(storage::TableCatalog& catalog, storage::BufferPool& pool,
+               storage::PageSource& source, execution::ExecutionContext context,
+               ServerConfig config)
+    : catalog_{catalog},
+      pool_{pool},
+      source_{source},
+      context_{context},
+      config_{std::move(config)} {}
 
 auto Server::run() -> void {
   static_cast<void>(::signal(SIGPIPE, SIG_IGN));
@@ -106,13 +112,14 @@ auto Server::run() -> void {
 }
 
 auto Server::serve(int client_fd) -> void {
+  std::optional<storage::TxID> active_xid;
   try {
-    execution::Executor executor{pool_, source_};
+    execution::Executor executor{pool_, source_, context_};
     std::string line;
     while (recv_line(client_fd, line)) {
       std::string response;
       try {
-        response = handle_command(line, catalog_, executor);
+        response = handle_command(line, catalog_, executor, active_xid);
       } catch (const std::exception& error) {
         response = std::format("ERROR|internal|-|{}\n<EOF>\n", error.what());
       }
@@ -123,6 +130,14 @@ auto Server::serve(int client_fd) -> void {
   } catch (const std::exception& error) {
     // A broken session must not take down the server.
     std::cerr << "session error: " << error.what() << '\n';
+  }
+  // Abrupt client disconnect with an open transaction: roll it back cleanly.
+  if (active_xid.has_value() && context_.tx_manager != nullptr) {
+    if (context_.wal != nullptr) {
+      const auto lsn = context_.wal->insert(storage::make_tx_abort_record(*active_xid));
+      context_.wal->flush(lsn);
+    }
+    context_.tx_manager->abort(*active_xid);
   }
   ::close(client_fd);
 }

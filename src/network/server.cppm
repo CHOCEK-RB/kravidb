@@ -20,11 +20,11 @@ struct ServerConfig {
   std::uint16_t port{default_port};
 };
 
-/// \brief Accepts TCP clients and runs one SELECT pipeline per connection.
+/// \brief Accepts TCP clients and runs one SQL pipeline per connection.
 class Server {
   public:
-  Server(const storage::TableCatalog& catalog, storage::BufferPool& pool,
-         storage::PageSource& source, ServerConfig config = {});
+  Server(storage::TableCatalog& catalog, storage::BufferPool& pool, storage::PageSource& source,
+         execution::ExecutionContext context, ServerConfig config = {});
 
   /// \brief Listens until the process is stopped.
   auto run() -> void;
@@ -33,10 +33,11 @@ class Server {
   auto serve(int client_fd) -> void;
 
   // NOLINTBEGIN(cppcoreguidelines-avoid-const-or-ref-data-members)
-  const storage::TableCatalog& catalog_;
+  storage::TableCatalog& catalog_;
   storage::BufferPool& pool_;
   storage::PageSource& source_;
   // NOLINTEND(cppcoreguidelines-avoid-const-or-ref-data-members)
+  execution::ExecutionContext context_;
   ServerConfig config_;
 };
 
